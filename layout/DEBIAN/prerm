@@ -1,0 +1,15 @@
+#!/bin/sh
+# Unregistered before the files go, so no dead icon is left on the Home Screen.
+APP=/Applications/TweakPrefs.app
+[ -d "$APP" ] || APP=/var/jb$APP
+
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+	killall TweakPrefs 2>/dev/null
+	uicache -u "$APP"
+
+	# Turns every tweak on again that was turned off in the app.
+	HELPER=/usr/libexec/tweakprefs-helper
+	[ -x "$HELPER" ] || HELPER=/var/jb$HELPER
+	"$HELPER" enable-all
+fi
+exit 0

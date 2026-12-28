@@ -1,0 +1,8 @@
+#!/bin/sh
+# Roothide's shell and uicache both see the jailbreak root as /; rootless keeps it under /var/jb.
+APP=/Applications/TweakPrefs.app
+[ -d "$APP" ] || APP=/var/jb$APP
+
+killall TweakPrefs 2>/dev/null
+uicache -p "$APP"
+exit 0

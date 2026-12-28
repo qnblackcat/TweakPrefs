@@ -1,0 +1,569 @@
+#import "QTPRootViewController.h"
+#import "QTPText.h"
+#import "QTPBackup.h"
+#import "QTPBackupPrompt.h"
+#import "QTPCommon.h"
+#import "QTPDiversion.h"
+#import "QTPEntry.h"
+#import "QTPExport.h"
+#import "QTPFilza.h"
+#import "QTPHeaderView.h"
+#import "QTPListOptions.h"
+#import "QTPLog.h"
+#import "QTPPackage.h"
+#import "QTPPaneBuilder.h"
+#import "QTPReset.h"
+#import "QTPSpotlight.h"
+#import "QTPToolPrompt.h"
+#import "QTPTweakManager.h"
+#import "QTPViewOptionsCell.h"
+#import <Preferences/PSViewController.h>
+
+@interface UIMenuElement (Private)
+@property (nonatomic, copy) NSAttributedString *attributedTitle;
+@end
+
+static NSString *const kCellIdentifier = @"entry";
+static NSString *const kOptionCellIdentifier = @"option";
+static NSString *const kPinnedHeader = @"Pinned";
+
+@implementation QTPRootViewController {
+	NSArray<QTPEntry *> *_entries;
+	NSDictionary<NSString *, NSDate *> *_dates; // when they were installed, nil until needed
+	BOOL _showsOptions; // whether there is a section with the row of the view options above these
+	// What is on screen. Never without a section, since the footer of an empty one says why.
+	NSArray<NSArray<QTPEntry *> *> *_sections;
+	NSArray<NSString *> *_headers; // one per section, nil for none
+	NSSet<NSString *> *_hidden;
+	NSSet<NSString *> *_disabledLibraries;
+	NSDictionary<NSString *, NSNumber *> *_disabledEntries; // see QTPDisabledEntries()
+	UISearchBar *_search;
+	QTPHeaderView *_header;
+	BOOL _checkedPendingPage;
+}
+
+- (instancetype)init {
+	return [super initWithStyle:UITableViewStyleInsetGrouped];
+}
+
+- (void)viewDidLoad {
+	[super viewDidLoad];
+	// The name is under the logo, so the navigation bar only has it for the menu of the back button.
+	NSString *name = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleDisplayName"];
+	self.navigationItem.backButtonTitle = name;
+	[self.tableView registerClass:UITableViewCell.class forCellReuseIdentifier:kCellIdentifier];
+	[self.tableView registerClass:QTPViewOptionsCell.class forCellReuseIdentifier:kOptionCellIdentifier];
+
+	// In the list rather than in the navigation bar, where it would cover the logo.
+	_search = QTPSearchBar(self);
+	_header = [[QTPHeaderView alloc] initWithText:name searchBar:_search];
+	_header.showsSearchBar = QTPShowsSearchBar();
+	self.tableView.tableHeaderView = _header;
+	self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
+
+	[self reloadEntries];
+	// A tweak may have been installed or removed in the meantime.
+	[NSNotificationCenter.defaultCenter addObserver:self
+	                                       selector:@selector(reloadEntries)
+	                                           name:UIApplicationWillEnterForegroundNotification
+	                                         object:nil];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+	[super viewWillAppear:animated];
+	[_header updateLogoInTable:self.tableView];
+	[self updateDisabledEntries];
+	// Changed in the Advanced tab.
+	if (_header.showsSearchBar != QTPShowsSearchBar()) {
+		[self endSearch];
+		_header.showsSearchBar = QTPShowsSearchBar();
+		self.tableView.tableHeaderView = _header;
+	}
+	if (![_hidden isEqualToSet:QTPHiddenEntries()]) [self applySearch];
+}
+
+// Marks the tweaks that are turned off, which is done in the Tools tab.
+- (void)updateDisabledEntries {
+	NSSet<NSString *> *disabled = QTPDisabledLibraries();
+	if ([disabled isEqualToSet:_disabledLibraries ?: [NSSet set]]) return;
+	_disabledLibraries = disabled;
+	dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+		NSDictionary<NSString *, NSNumber *> *entries = QTPDisabledEntries();
+		dispatch_async(dispatch_get_main_queue(), ^{
+			self->_disabledEntries = entries;
+			[self.tableView reloadData];
+		});
+	});
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+	[super viewDidAppear:animated];
+	if (_checkedPendingPage) return;
+	_checkedPendingPage = YES;
+
+	NSString *title = QTPTakePendingPage();
+	if (!title) return;
+	QTPLog(@"[crash] the app died last time while opening %@", title);
+	[self showMessage:QTPText(@"The app closed unexpectedly the last time this page was opened. It may only work in Settings.")
+	            title:title];
+}
+
+- (void)scrollViewDidScroll:(UIScrollView *)scrollView {
+	[_header listDidScroll:scrollView];
+}
+
+- (void)reloadEntries {
+	_entries = [QTPEntry installedEntries];
+	_dates = nil;
+	QTPLog(@"[list] %lu entries", (unsigned long)_entries.count);
+	QTPIndexEntries(_entries);
+	[self applySearch];
+}
+
+- (NSString *)searchText {
+	return [_search.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+}
+
+// Nothing while searching or when there is nothing to count.
+- (void)updateFooter {
+	NSUInteger total = _entries.count, hidden = 0;
+	for (QTPEntry *entry in _entries) {
+		if ([_hidden containsObject:entry.identifier]) hidden++;
+	}
+	NSString *text = nil;
+	if (total && ![self searchText].length) {
+		text = [NSString stringWithFormat:total == 1 ? QTPText(@"🧩 %lu tweak") : QTPText(@"🧩 %lu tweaks"), (unsigned long)total];
+		if (hidden) text = [text stringByAppendingFormat:QTPText(@"  🙈 %lu hidden"), (unsigned long)hidden];
+	}
+	[self setFooterText:text];
+}
+
+- (NSArray<QTPEntry *> *)entriesByDate {
+	if (!_dates) _dates = [QTPPackage installDatesOfEntries];
+	return [_entries sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(QTPEntry *a, QTPEntry *b) {
+		// One that belongs to no package goes last.
+		return [self->_dates[b.identifier] ?: NSDate.distantPast compare:self->_dates[a.identifier] ?: NSDate.distantPast];
+	}];
+}
+
+- (void)splitEntries {
+	NSString *text = [self searchText];
+	QTPViewMode mode = QTPViewModeOfList(QTPListHome);
+	NSArray<QTPEntry *> *all = mode == QTPViewByDate ? [self entriesByDate] : _entries;
+	_showsOptions = !text.length && _entries.count;
+	_hidden = QTPHiddenEntries();
+	_headers = nil;
+	if (text.length) {
+		NSPredicate *matches = [NSPredicate predicateWithBlock:^BOOL(QTPEntry *entry, NSDictionary *bindings) {
+			return [entry.title localizedStandardContainsString:text];
+		}];
+		_sections = @[[all filteredArrayUsingPredicate:matches]];
+	} else {
+		NSPredicate *shown = [NSPredicate predicateWithBlock:^BOOL(QTPEntry *entry, NSDictionary *bindings) {
+			return ![self->_hidden containsObject:entry.identifier];
+		}];
+		NSArray<QTPEntry *> *entries = [all filteredArrayUsingPredicate:shown];
+		NSSet<NSString *> *pinnedNames = QTPPinnedEntries();
+		NSPredicate *isPinned = [NSPredicate predicateWithBlock:^BOOL(QTPEntry *entry, NSDictionary *bindings) {
+			return [pinnedNames containsObject:entry.identifier];
+		}];
+		NSArray<QTPEntry *> *pinned = [entries filteredArrayUsingPredicate:isPinned];
+		NSArray<QTPEntry *> *others = entries;
+		if (pinned.count) others = [entries filteredArrayUsingPredicate:[NSCompoundPredicate notPredicateWithSubpredicate:isPinned]];
+
+		if (mode == QTPViewByLetter && others.count) {
+			NSArray<NSString *> *letters;
+			_sections = QTPSplitByLetter(others, @"title", &letters);
+			_headers = letters;
+		} else {
+			_sections = @[others];
+			if (pinned.count) _headers = @[QTPText(@"Tweaks")];
+		}
+		if (pinned.count) {
+			// Nothing below them when all are pinned.
+			_sections = [@[pinned] arrayByAddingObjectsFromArray:others.count ? _sections : @[]];
+			_headers = [@[kPinnedHeader] arrayByAddingObjectsFromArray:others.count ? _headers : @[]];
+		}
+	}
+}
+
+- (void)applySearch {
+	[self splitEntries];
+	[self updateFooter];
+	[self.tableView reloadData];
+}
+
+- (void)modeChanged {
+	NSUInteger before = _sections.count;
+	[self splitEntries];
+	// Not the first section, whose menu is just closing.
+	[self.tableView performBatchUpdates:^{
+		[self.tableView deleteSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(1, before)] withRowAnimation:UITableViewRowAnimationFade];
+		[self.tableView insertSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(1, self->_sections.count)] withRowAnimation:UITableViewRowAnimationFade];
+	} completion:nil];
+	[self.tableView reloadSectionIndexTitles];
+}
+
+- (void)showOnlySearchBar:(BOOL)only {
+	if (_header.showsOnlySearchBar == only) return;
+	_header.showsOnlySearchBar = only;
+	self.tableView.tableHeaderView = _header;
+}
+
+- (void)endSearch {
+	_search.text = nil;
+	[_search resignFirstResponder];
+	[_search setShowsCancelButton:NO animated:NO];
+	[self showOnlySearchBar:NO];
+	[self applySearch];
+}
+
+// The logo makes room for the results, which the keyboard would cover otherwise. This happens
+// before the keyboard appears, since moving the search bar later could take the focus from it.
+- (BOOL)searchBarShouldBeginEditing:(UISearchBar *)searchBar {
+	[self showOnlySearchBar:YES];
+	return YES;
+}
+
+- (void)searchBarTextDidBeginEditing:(UISearchBar *)searchBar {
+	[searchBar setShowsCancelButton:YES animated:YES];
+}
+
+- (void)searchBar:(UISearchBar *)searchBar textDidChange:(NSString *)text {
+	[self applySearch];
+}
+
+- (void)searchBarTextDidEndEditing:(UISearchBar *)searchBar {
+	[searchBar setShowsCancelButton:NO animated:YES];
+	// The results stay when only the keyboard was put away.
+	if (![self searchText].length) [self showOnlySearchBar:NO];
+}
+
+- (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar {
+	[searchBar resignFirstResponder];
+}
+
+- (void)searchBarCancelButtonClicked:(UISearchBar *)searchBar {
+	[self endSearch];
+}
+
+- (void)showMessage:(NSString *)message title:(NSString *)title {
+	QTPShowMessage(title, message, self);
+}
+
+#pragma mark - Table
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
+	return _sections.count + _showsOptions;
+}
+
+- (BOOL)isOptionSection:(NSInteger)section {
+	return _showsOptions && section == 0;
+}
+
+- (QTPEntry *)entryAtIndexPath:(NSIndexPath *)indexPath {
+	return _sections[indexPath.section - _showsOptions][indexPath.row];
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+	return [self isOptionSection:section] ? 1 : _sections[section - _showsOptions].count;
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+	if ([self isOptionSection:section]) return nil;
+	NSString *header = _headers[section - _showsOptions];
+	return [header isEqualToString:kPinnedHeader] ? QTPText(@"Pinned") : header;
+}
+
+- (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
+	return [self isOptionSection:section] ? 14 : UITableViewAutomaticDimension;
+}
+
+// Space between the search bar and the options. The table leaves out the height of a header with nothing in it.
+- (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
+	return [self isOptionSection:section] ? [[UIView alloc] init] : nil;
+}
+
+- (NSArray<NSString *> *)sectionIndexTitlesForTableView:(UITableView *)tableView {
+	if (!_headers || QTPViewModeOfList(QTPListHome) != QTPViewByLetter || !QTPShowsLetterIndex(QTPListHome)) return nil;
+	NSMutableArray<NSString *> *titles = [_headers mutableCopy];
+	if ([titles.firstObject isEqualToString:kPinnedHeader]) titles[0] = @"★";
+	return titles;
+}
+
+- (NSInteger)tableView:(UITableView *)tableView sectionForSectionIndexTitle:(NSString *)title atIndex:(NSInteger)index {
+	return index + _showsOptions;
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+	if ([self isOptionSection:section] || _sections[section - _showsOptions].count) return nil;
+	if (!_entries.count) return QTPText(@"No installed tweak has a settings page.");
+	return [self searchText].length ? QTPText(@"No matching tweaks.") : QTPText(@"All tweaks are hidden. Show them again in the Advanced tab.");
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+	if ([self isOptionSection:indexPath.section]) {
+		QTPViewOptionsCell *options = [tableView dequeueReusableCellWithIdentifier:kOptionCellIdentifier forIndexPath:indexPath];
+		__weak QTPRootViewController *page = self;
+		[options showOptionsOfList:QTPListHome modeChanged:^{ [page modeChanged]; } indexChanged:^{ [page.tableView reloadSectionIndexTitles]; }];
+		return options;
+	}
+	UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:kCellIdentifier forIndexPath:indexPath];
+	QTPEntry *entry = [self entryAtIndexPath:indexPath];
+	UIListContentConfiguration *content = entry.listContent;
+	NSNumber *disabled = _disabledEntries[entry.identifier];
+	if (disabled) {
+		content.secondaryText = disabled.boolValue ? QTPText(@"Turned off") : QTPText(@"Partly turned off");
+		content.secondaryTextProperties.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+		content.secondaryTextProperties.color = UIColor.secondaryLabelColor;
+	}
+	cell.contentConfiguration = content;
+	cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+	return cell;
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+	if ([self isOptionSection:indexPath.section]) return;
+	// A second tap during the transition would push the same page twice, which UIKit does not allow.
+	if (self.navigationController.topViewController != self) return;
+
+	if (![self openEntry:[self entryAtIndexPath:indexPath] animated:YES]) {
+		[tableView deselectRowAtIndexPath:indexPath animated:YES];
+	}
+}
+
+#pragma mark - Menu of a row
+
+- (UIContextMenuConfiguration *)tableView:(UITableView *)tableView
+	contextMenuConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath
+	                                    point:(CGPoint)point {
+	if ([self isOptionSection:indexPath.section]) return nil;
+	QTPEntry *entry = [self entryAtIndexPath:indexPath];
+	return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) {
+		return [self menuForEntry:entry];
+	}];
+}
+
+- (UIMenu *)menuForEntry:(QTPEntry *)entry {
+	BOOL pinned = [QTPPinnedEntries() containsObject:entry.identifier];
+	BOOL hidden = [_hidden containsObject:entry.identifier];
+	NSArray<NSString *> *domains = QTPSavedDomains(entry);
+
+	UIAction *pin = [UIAction actionWithTitle:pinned ? QTPText(@"Unpin") : QTPText(@"Pin")
+	                                    image:[UIImage systemImageNamed:pinned ? @"pin.slash" : @"pin"]
+	                               identifier:nil
+	                                  handler:^(UIAction *action) {
+		QTPSetEntryPinned(entry.identifier, !pinned);
+		[self applySearch];
+	}];
+	// A search also finds hidden ones.
+	UIAction *hide = [UIAction actionWithTitle:hidden ? QTPText(@"Unhide") : QTPText(@"Hide")
+	                                     image:[UIImage systemImageNamed:hidden ? @"eye" : @"eye.slash"]
+	                                identifier:nil
+	                                   handler:^(UIAction *action) {
+		QTPSetEntryHidden(entry.identifier, !hidden);
+		[self applySearch];
+	}];
+	UIAction *info = [UIAction actionWithTitle:QTPText(@"Info")
+	                                     image:[UIImage systemImageNamed:@"info.circle"]
+	                                identifier:nil
+	                                   handler:^(UIAction *action) {
+		[self showInfoOfEntry:entry];
+	}];
+	UIAction *export = [UIAction actionWithTitle:QTPText(@"Export DEB")
+	                                       image:[UIImage systemImageNamed:@"shippingbox"]
+	                                  identifier:nil
+	                                     handler:^(UIAction *action) {
+		[self exportEntry:entry];
+	}];
+	UIAction *reset = [UIAction actionWithTitle:QTPText(@"Reset Settings")
+	                                      image:[UIImage systemImageNamed:@"arrow.counterclockwise"]
+	                                 identifier:nil
+	                                    handler:^(UIAction *action) {
+		[self askToResetEntry:entry domains:domains];
+	}];
+	reset.attributes = UIMenuElementAttributesDestructive;
+	if (!domains.count) reset = [self grayActionLike:reset forEntry:entry];
+	UIAction *backUp = [UIAction actionWithTitle:QTPText(@"Back Up Settings")
+	                                       image:[UIImage systemImageNamed:@"clock.arrow.circlepath"]
+	                                  identifier:nil
+	                                     handler:^(UIAction *action) {
+		QTPBackUpEntries(@[entry], self, nil);
+	}];
+	if (!QTPHasSettings(entry)) backUp = [self grayActionLike:backUp forEntry:entry];
+	UIMenu *(^group)(NSArray<UIMenuElement *> *) = ^(NSArray<UIMenuElement *> *actions) {
+		return [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:actions];
+	};
+	return [UIMenu menuWithTitle:@"" children:@[group(@[pin, hide, info]), group(@[export]), group(@[backUp, reset])]];
+}
+
+// Looks disabled but tells why when tapped, which a disabled one cannot.
+- (UIAction *)grayActionLike:(UIAction *)original forEntry:(QTPEntry *)entry {
+	UIColor *gray = UIColor.tertiaryLabelColor;
+	UIAction *action = [UIAction actionWithTitle:original.title
+	                                       image:[original.image imageWithTintColor:gray renderingMode:UIImageRenderingModeAlwaysOriginal]
+	                                  identifier:nil
+	                                     handler:^(UIAction *tapped) {
+		[self showMessage:QTPWhyNoSettings(entry) title:entry.title];
+	}];
+	// Private, and not known to be there on iOS 15.
+	if ([action respondsToSelector:@selector(setAttributedTitle:)]) {
+		action.attributedTitle = [[NSAttributedString alloc] initWithString:original.title attributes:@{NSForegroundColorAttributeName: gray}];
+	}
+	return action;
+}
+
+- (void)showInfoOfEntry:(QTPEntry *)entry {
+	QTPPackage *package = [QTPPackage packageOfEntry:entry.identifier];
+	if (!package) {
+		[self showMessage:QTPText(@"No installed package has this settings page.") title:entry.title];
+		return;
+	}
+	NSMutableArray<NSString *> *lines = [NSMutableArray arrayWithObject:package.identifier];
+	[lines addObject:[QTPText(@"Version ") stringByAppendingString:package.version]];
+	if (package.author) [lines addObject:[QTPText(@"By ") stringByAppendingString:package.author]];
+	[self showMessage:[lines componentsJoinedByString:@"\n"] title:entry.title];
+}
+
+- (void)exportEntry:(QTPEntry *)entry {
+	QTPPackage *package = [QTPPackage packageOfEntry:entry.identifier];
+	if (package) {
+		QTPExportPackages(@[package], self);
+	} else {
+		[self showMessage:QTPText(@"No installed package has this settings page.") title:entry.title];
+	}
+}
+
+- (void)askToResetEntry:(QTPEntry *)entry domains:(NSArray<NSString *> *)domains {
+	NSArray<NSString *> *files = QTPSavedFiles(domains);
+	NSString *message = QTPText(@"Everything you changed in it goes back to its default. This cannot be undone.");
+	// Just saved settings can take a moment to reach their file.
+	if (files.count) {
+		NSMutableArray<NSString *> *names = [NSMutableArray array];
+		for (NSString *file in files) [names addObject:QTPShortPath(file)];
+		message = [message stringByAppendingFormat:@"\n\n%@\n%@", files.count == 1 ? QTPText(@"Tweak's settings file:") : QTPText(@"Tweak's settings files:"),
+		           [names componentsJoinedByString:@"\n\n"]];
+	}
+	UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:QTPText(@"Reset %@?"), entry.title]
+	                                                               message:message
+	                                                        preferredStyle:UIAlertControllerStyleAlert];
+	[alert addAction:[UIAlertAction actionWithTitle:QTPText(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+	[files enumerateObjectsUsingBlock:^(NSString *file, NSUInteger i, BOOL *stop) {
+		// Numbered in the order of the paths above when there is more than one.
+		NSString *title = files.count == 1 ? QTPText(@"Open in Filza") : [NSString stringWithFormat:QTPText(@"Open in Filza (%lu)"), (unsigned long)i + 1];
+		[alert addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+			QTPOpenInFilza(file, self);
+		}]];
+	}];
+	[alert addAction:[UIAlertAction actionWithTitle:QTPText(@"Reset") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+		BOOL done = QTPResetEntry(entry, domains);
+		[self showMessage:done ? QTPText(@"The settings were reset. A respring may be needed.") : QTPText(@"Some settings could not be removed.")
+		            title:entry.title];
+	}]];
+	[self presentViewController:alert animated:YES completion:nil];
+}
+
+#pragma mark - Opening pages
+
+- (BOOL)openEntry:(QTPEntry *)entry animated:(BOOL)animated {
+	QTPLog(@"[open] %@ (%@)", entry.title, entry.bundlePath ?: entry.plistName);
+	QTPSetPendingPage(entry.title);
+
+	NSError *error = nil;
+	UIViewController *pane = QTPBuildPane(entry, &error);
+	if (!pane) {
+		QTPSetPendingPage(nil);
+		[self showMessage:error.localizedDescription title:entry.title];
+		return NO;
+	}
+	// Settings has no tab bar, so pages are not made to leave room for one.
+	pane.hidesBottomBarWhenPushed = YES;
+	// Pages opened from this one take it over.
+	if ([pane respondsToSelector:@selector(setRootController:)]) {
+		[(PSViewController *)pane setRootController:(id)self.navigationController];
+	}
+	[self.navigationController pushViewController:pane animated:animated];
+	return YES;
+}
+
+- (QTPEntry *)entryNamed:(NSString *)name {
+	for (QTPEntry *entry in _entries) {
+		if ([entry.identifier isEqualToString:name]) return entry;
+	}
+	for (QTPEntry *entry in _entries) {
+		if ([entry.title localizedCaseInsensitiveCompare:name] == NSOrderedSame) return entry;
+		if ([entry.plistName caseInsensitiveCompare:name] == NSOrderedSame) return entry;
+	}
+	return nil;
+}
+
+- (void)openEntryNamed:(NSString *)name {
+	// The list is only read once the view is loaded, which it is not yet when a link starts the app.
+	[self loadViewIfNeeded];
+	QTPEntry *entry = [self entryNamed:name];
+	if (!entry) {
+		[self reloadEntries];
+		entry = [self entryNamed:name];
+	}
+	QTPLog(@"[link] %@: %@", name, entry ? @"found" : @"not installed");
+
+	// Whatever is open goes first: an alert, a share sheet, the search field, another page.
+	UINavigationController *navigation = self.navigationController;
+	if (navigation.presentedViewController) [navigation dismissViewControllerAnimated:NO completion:nil];
+	navigation.tabBarController.selectedViewController = navigation;
+	[self endSearch];
+	[navigation popToRootViewControllerAnimated:NO];
+
+	if (entry) {
+		[self openEntry:entry animated:NO];
+	} else {
+		// Presented once the window is up, which it is not yet when a link starts the app.
+		dispatch_async(dispatch_get_main_queue(), ^{
+			[self showMessage:QTPText(@"This tweak is not installed, or it has no settings page.") title:name];
+		});
+	}
+}
+
+#pragma mark - Navigation
+
+// On every page of a tweak. One that has a button of its own there keeps it.
+- (void)addRespringButtonTo:(UIViewController *)page {
+	if (page == self || page.navigationItem.rightBarButtonItems.count) return;
+	UIBarButtonItem *button = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:QTPToolSymbol(QTPToolRespring)]
+	                                                           style:UIBarButtonItemStylePlain
+	                                                          target:self
+	                                                          action:@selector(respringTapped)];
+	button.accessibilityLabel = QTPToolTitle(QTPToolRespring);
+	page.navigationItem.rightBarButtonItem = button;
+}
+
+- (void)respringTapped {
+	UIViewController *page = self.navigationController.topViewController;
+	// A text field only saves what was typed once it is left.
+	[page.view endEditing:YES];
+	QTPAskToRunTool(QTPToolRespring, page, nil, nil);
+}
+
+- (void)navigationController:(UINavigationController *)navigationController
+      willShowViewController:(UIViewController *)viewController
+                    animated:(BOOL)animated {
+	// Only the arrow leads back to it, since a name beside that would push the title aside.
+	viewController.navigationItem.backButtonDisplayMode = UINavigationItemBackButtonDisplayModeMinimal;
+	[self addRespringButtonTo:viewController];
+}
+
+- (void)navigationController:(UINavigationController *)navigationController
+       didShowViewController:(UIViewController *)viewController
+                    animated:(BOOL)animated {
+	if (viewController == self) {
+		// Some pages color the whole window and leave it so.
+		self.view.window.tintColor = nil;
+		return;
+	}
+	// The page may have cleared its buttons as it appeared.
+	[self addRespringButtonTo:viewController];
+	QTPLog(@"[open] on screen: %@", NSStringFromClass(viewController.class));
+	QTPSetPendingPage(nil);
+}
+
+@end
