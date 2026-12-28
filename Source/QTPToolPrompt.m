@@ -31,8 +31,8 @@ static NSString *Message(QTPTool tool) {
 		case QTPToolUICache:
 			return QTPText(@"Registers jailbreak apps again, for icons that are missing. This can take a while, and TweakPrefs may close.");
 		case QTPToolUserspaceReboot: return QTPText(@"Restarts everything except the kernel. The device stays jailbroken.");
-		case QTPToolReboot: return QTPText(@"Restarts the device. You may have to jailbreak again afterwards.");
-		case QTPToolPowerOff: return QTPText(@"Turns the device off. You may have to jailbreak again afterwards.");
+		case QTPToolReboot: return QTPText(@"Restarts the device.");
+		case QTPToolPowerOff: return QTPText(@"Turns the device off.");
 	}
 }
 
