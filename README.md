@@ -1,5 +1,18 @@
 # TweakPrefs
 
+<table>
+  <tr>
+    <td><img src="https://github.com/user-attachments/assets/530db1f1-e4ff-480b-ba4f-b84f659ad951" alt="Screenshot 1"></td>
+    <td><img src="https://github.com/user-attachments/assets/06bc569b-f535-407c-96e5-e54ad8cb4489" alt="Screenshot 2"></td>
+    <td><img src="https://github.com/user-attachments/assets/490746ff-409d-42f3-8c4f-11c3e6217f83" alt="Screenshot 3"></td>
+  </tr>
+  <tr>
+    <td><img src="https://github.com/user-attachments/assets/2207ff76-c12e-4d90-9624-4c13c59be288" alt="Screenshot 4"></td>
+    <td><img src="https://github.com/user-attachments/assets/610e69b0-d228-42eb-b3fa-795bafa55e72" alt="Screenshot 5"></td>
+    <td><img src="https://github.com/user-attachments/assets/6791728d-b2f9-4778-8659-818c832d6acd" alt="Screenshot 6"></td>
+  </tr>
+</table>
+
 A dedicated app for your tweaks' settings, right on the Home Screen. No need to go through the Settings app.
 
 ## Features
