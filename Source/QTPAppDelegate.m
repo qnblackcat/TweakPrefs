@@ -5,6 +5,7 @@
 #import "QTPNavigationController.h"
 #import "QTPRootViewController.h"
 #import "QTPSpotlight.h"
+#import "QTPTabBarController.h"
 #import "QTPToolPrompt.h"
 #import "QTPToolsViewController.h"
 
@@ -58,7 +59,7 @@ static void SetIconMenu(void) {
 	UINavigationController *home = TabWithRoot(root, QTPText(@"Home"), @"house.fill");
 	home.delegate = root;
 	_tools = [[QTPToolsViewController alloc] init];
-	UITabBarController *tabs = [[UITabBarController alloc] init];
+	UITabBarController *tabs = [[QTPTabBarController alloc] init];
 	tabs.viewControllers = @[
 		home,
 		TabWithRoot(_tools, QTPText(@"Tools"), @"wrench.and.screwdriver.fill"),

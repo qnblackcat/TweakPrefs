@@ -9,6 +9,14 @@ static NSString *ModeTitle(QTPViewMode mode) {
 	}
 }
 
+static UIImage *ModeImage(QTPViewMode mode) {
+	switch (mode) {
+		case QTPViewByName: return [UIImage systemImageNamed:@"textformat.abc"];
+		case QTPViewByLetter: return [UIImage systemImageNamed:@"list.bullet.indent"];
+		case QTPViewByDate: return [UIImage systemImageNamed:@"calendar"];
+	}
+}
+
 @implementation QTPViewOptionsCell {
 	UIButton *_button;
 	QTPList _list;
@@ -52,6 +60,7 @@ static NSString *ModeTitle(QTPViewMode mode) {
 
 - (void)update {
 	UIListContentConfiguration *content = [UIListContentConfiguration valueCellConfiguration];
+	content.image = [UIImage systemImageNamed:@"slider.horizontal.3"];
 	content.text = QTPText(@"View Options");
 	content.secondaryText = ModeTitle(QTPViewModeOfList(_list));
 	self.contentConfiguration = content;
@@ -78,7 +87,7 @@ static NSString *ModeTitle(QTPViewMode mode) {
 	QTPViewMode current = QTPViewModeOfList(_list);
 	NSMutableArray<UIMenuElement *> *modes = [NSMutableArray array];
 	for (NSNumber *mode in @[@(QTPViewByName), @(QTPViewByLetter), @(QTPViewByDate)]) {
-		UIAction *choice = [UIAction actionWithTitle:ModeTitle(mode.integerValue) image:nil identifier:nil handler:^(UIAction *action) {
+		UIAction *choice = [UIAction actionWithTitle:ModeTitle(mode.integerValue) image:ModeImage(mode.integerValue) identifier:nil handler:^(UIAction *action) {
 			[cell chooseMode:mode.integerValue];
 		}];
 		choice.state = mode.integerValue == current ? UIMenuElementStateOn : UIMenuElementStateOff;
@@ -86,7 +95,7 @@ static NSString *ModeTitle(QTPViewMode mode) {
 	}
 	// The index needs the letters.
 	if (current != QTPViewByLetter) return [UIMenu menuWithTitle:@"" children:modes];
-	UIAction *index = [UIAction actionWithTitle:QTPText(@"Show Letter Index") image:nil identifier:nil handler:^(UIAction *action) {
+	UIAction *index = [UIAction actionWithTitle:QTPText(@"Show Letter Index") image:[UIImage systemImageNamed:@"sidebar.right"] identifier:nil handler:^(UIAction *action) {
 		[cell toggleIndex];
 	}];
 	index.state = QTPShowsLetterIndex(_list) ? UIMenuElementStateOn : UIMenuElementStateOff;
