@@ -10,7 +10,6 @@ static const CGFloat kPadding = 5; // between the capsule and the marker of the 
 	UIVisualEffectView *_blur;
 	UIView *_marker;
 	NSArray<NSString *> *_titles;
-	BOOL _iconsCentered;
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -25,9 +24,7 @@ static const CGFloat kPadding = 5; // between the capsule and the marker of the 
 		item.title = QTPShowsTabLabels() ? self->_titles[index] : nil;
 		// Still read by VoiceOver.
 		item.accessibilityLabel = self->_titles[index];
-		item.imageInsets = UIEdgeInsetsZero;
 	}];
-	_iconsCentered = NO;
 	[self.view setNeedsLayout];
 }
 
@@ -39,18 +36,25 @@ static UIImageView *ImageViewIn(UIView *view) {
 	return nil;
 }
 
-// Before iOS 26 an icon may stay where it was above its name. Measured, since that differs.
+// Before iOS 26 the icons stay as high as they were above their names. This moves what is in the buttons,
+// all by the same distance, since an image inset of the items does nothing there.
 - (void)centerIcons {
 	NSArray<UIView *> *buttons = [self buttons];
-	if (QTPShowsTabLabels() || _iconsCentered || buttons.count != self.viewControllers.count) return;
-	[buttons enumerateObjectsUsingBlock:^(UIView *button, NSUInteger index, BOOL *stop) {
+	CGFloat above = 0;
+	NSUInteger count = 0;
+	for (UIView *button in buttons) {
+		[button layoutIfNeeded];
 		UIImageView *icon = ImageViewIn(button);
-		if (!icon) return;
-		CGRect frame = [button convertRect:icon.bounds fromView:icon];
-		CGFloat down = CGRectGetMidY(button.bounds) - CGRectGetMidY(frame);
-		self.viewControllers[index].tabBarItem.imageInsets = UIEdgeInsetsMake(down, 0, -down, 0);
-	}];
-	_iconsCentered = YES;
+		if (!icon) continue;
+		above += button.bounds.size.height / 2 - CGRectGetMidY([button convertRect:icon.bounds fromView:icon]);
+		count++;
+	}
+	CGFloat down = QTPShowsTabLabels() || !count ? 0 : above / count;
+	for (UIView *button in buttons) {
+		CGRect bounds = button.bounds;
+		bounds.origin.y = -down;
+		button.bounds = bounds;
+	}
 }
 
 - (void)viewDidLayoutSubviews {
@@ -61,7 +65,7 @@ static UIImageView *ImageViewIn(UIView *view) {
 		[self addCapsule];
 	}
 	[self.tabBar layoutIfNeeded];
-	if (self.view.window) [self centerIcons];
+	[self centerIcons];
 	[self layOutCapsule];
 }
 
