@@ -6,6 +6,7 @@ static NSString *const kIndexKey = @"ShowLetterIndex";
 static NSString *const kFootnoteKey = @"ShowFootnote";
 static NSString *const kLogoKey = @"ShowLogo";
 static NSString *const kSearchBarKey = @"ShowSearchBar";
+static NSString *const kTabLabelsKey = @"ShowTabLabels";
 static NSString *const kHiddenKey = @"HiddenEntries";
 static NSString *const kPinnedKey = @"PinnedEntries";
 
@@ -67,6 +68,15 @@ BOOL QTPShowsLogo(void) {
 
 void QTPSetShowsLogo(BOOL shows) {
 	[NSUserDefaults.standardUserDefaults setBool:shows forKey:kLogoKey];
+}
+
+BOOL QTPShowsTabLabels(void) {
+	NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+	return ![defaults objectForKey:kTabLabelsKey] || [defaults boolForKey:kTabLabelsKey];
+}
+
+void QTPSetShowsTabLabels(BOOL shows) {
+	[NSUserDefaults.standardUserDefaults setBool:shows forKey:kTabLabelsKey];
 }
 
 BOOL QTPShowsFootnote(void) {

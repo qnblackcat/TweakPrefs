@@ -6,6 +6,7 @@
 #import "QTPListOptions.h"
 #import "QTPSettingsApp.h"
 #import "QTPSpotlight.h"
+#import "QTPTabBarController.h"
 #import "QTPText.h"
 
 static NSString *const kCellIdentifier = @"switch";
@@ -13,7 +14,7 @@ static NSString *const kIconCellIdentifier = @"icon";
 
 typedef NS_ENUM(NSInteger, Section) {
 	SectionIcon,
-	SectionPages, // the logo, the search bar, then the footnote
+	SectionPages, // the logo, the search bar, the footnote, then the names in the tab bar
 	SectionSpotlight,
 	SectionCount,
 };
@@ -45,7 +46,7 @@ typedef NS_ENUM(NSInteger, Section) {
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-	return section == SectionPages ? 3 : 1;
+	return section == SectionPages ? 4 : 1;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
@@ -90,11 +91,16 @@ typedef NS_ENUM(NSInteger, Section) {
 		symbol = @"magnifyingglass";
 		toggle.on = QTPShowsSearchBar();
 		action = @selector(showsSearchBarChanged:);
-	} else {
+	} else if (indexPath.row == 2) {
 		content.text = QTPText(@"Show Footnote");
 		symbol = @"text.aligncenter";
 		toggle.on = QTPShowsFootnote();
 		action = @selector(showsFootnoteChanged:);
+	} else {
+		content.text = QTPText(@"Show Tab Bar Labels");
+		symbol = @"dock.rectangle";
+		toggle.on = QTPShowsTabLabels();
+		action = @selector(showsTabLabelsChanged:);
 	}
 	QTPSetSymbol(content, symbol);
 	[toggle addTarget:self action:action forControlEvents:UIControlEventValueChanged];
@@ -120,6 +126,11 @@ typedef NS_ENUM(NSInteger, Section) {
 
 - (void)showsFootnoteChanged:(UISwitch *)toggle {
 	QTPSetShowsFootnote(toggle.on);
+}
+
+- (void)showsTabLabelsChanged:(UISwitch *)toggle {
+	QTPSetShowsTabLabels(toggle.on);
+	[(QTPTabBarController *)self.tabBarController updateLabels];
 }
 
 - (void)inSpotlightChanged:(UISwitch *)toggle {

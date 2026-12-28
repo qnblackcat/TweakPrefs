@@ -1,4 +1,5 @@
 #import "QTPTabBarController.h"
+#import "QTPListOptions.h"
 
 static const CGFloat kItemWidth = 88;
 static const CGFloat kItemSpacing = 14; // 0 would mean the default, which is wider
@@ -8,17 +9,59 @@ static const CGFloat kPadding = 5; // between the capsule and the marker of the 
 	UIView *_capsule; // nil while the bar is the usual one
 	UIVisualEffectView *_blur;
 	UIView *_marker;
+	NSArray<NSString *> *_titles;
+	BOOL _iconsCentered;
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+	[super viewWillAppear:animated];
+	if (!_titles) [self updateLabels];
+}
+
+- (void)updateLabels {
+	NSArray<UITabBarItem *> *items = [self.viewControllers valueForKey:@"tabBarItem"];
+	if (!_titles) _titles = [items valueForKey:@"title"];
+	[items enumerateObjectsUsingBlock:^(UITabBarItem *item, NSUInteger index, BOOL *stop) {
+		item.title = QTPShowsTabLabels() ? self->_titles[index] : nil;
+		// Still read by VoiceOver.
+		item.accessibilityLabel = self->_titles[index];
+		item.imageInsets = UIEdgeInsetsZero;
+	}];
+	_iconsCentered = NO;
+	[self.view setNeedsLayout];
+}
+
+static UIImageView *ImageViewIn(UIView *view) {
+	for (UIView *child in view.subviews) {
+		UIImageView *found = [child isKindOfClass:UIImageView.class] ? (UIImageView *)child : ImageViewIn(child);
+		if (found.image) return found;
+	}
+	return nil;
+}
+
+// Before iOS 26 an icon may stay where it was above its name. Measured, since that differs.
+- (void)centerIcons {
+	NSArray<UIView *> *buttons = [self buttons];
+	if (QTPShowsTabLabels() || _iconsCentered || buttons.count != self.viewControllers.count) return;
+	[buttons enumerateObjectsUsingBlock:^(UIView *button, NSUInteger index, BOOL *stop) {
+		UIImageView *icon = ImageViewIn(button);
+		if (!icon) return;
+		CGRect frame = [button convertRect:icon.bounds fromView:icon];
+		CGFloat down = CGRectGetMidY(button.bounds) - CGRectGetMidY(frame);
+		self.viewControllers[index].tabBarItem.imageInsets = UIEdgeInsetsMake(down, 0, -down, 0);
+	}];
+	_iconsCentered = YES;
 }
 
 - (void)viewDidLayoutSubviews {
 	[super viewDidLayoutSubviews];
 	if (@available(iOS 26, *)) return;
-	if (!_capsule) {
-		// Not known before the window is up.
-		if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPhone || !self.view.window.safeAreaInsets.bottom) return;
+	// The bottom inset is not known before the window is up.
+	if (!_capsule && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone && self.view.window.safeAreaInsets.bottom) {
 		[self addCapsule];
 	}
 	[self.tabBar layoutIfNeeded];
+	if (self.view.window) [self centerIcons];
 	[self layOutCapsule];
 }
 

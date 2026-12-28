@@ -22,6 +22,10 @@ void QTPSetShowsLetterIndex(QTPList list, BOOL shows);
 BOOL QTPShowsLogo(void);
 void QTPSetShowsLogo(BOOL shows);
 
+// Whether the buttons of the tab bar have their names below. On unless turned off.
+BOOL QTPShowsTabLabels(void);
+void QTPSetShowsTabLabels(BOOL shows);
+
 // Whether the Home tab has a search bar. On unless turned off in the Advanced tab.
 BOOL QTPShowsSearchBar(void);
 void QTPSetShowsSearchBar(BOOL shows);
