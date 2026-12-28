@@ -37,6 +37,8 @@ static CSSearchableItem *SearchableItem(QTPEntry *entry) {
 	attributes.displayName = entry.title;
 	attributes.contentDescription = QTPText(@"Tweak settings");
 	if (entry.icon) attributes.thumbnailData = UIImagePNGRepresentation(entry.icon);
+	// Spotlight ranks by how recent a result is, and puts one without a date below everything else.
+	attributes.lastUsedDate = NSDate.date;
 
 	CSSearchableItem *item = [[CSSearchableItem alloc] initWithUniqueIdentifier:entry.identifier
 	                                                           domainIdentifier:kDomain
