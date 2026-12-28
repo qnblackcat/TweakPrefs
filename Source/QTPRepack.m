@@ -70,7 +70,45 @@ static NSString *ToolPath(NSString *path) {
 	return path;
 }
 
+// `value` of a property list with the real paths of the jailbreak as its tools see them.
+static id WithoutRealPaths(id value) {
+	if ([value isKindOfClass:NSString.class]) {
+		NSString *plain = [value stringByReplacingOccurrencesOfString:@"(/private)?/var/containers/Bundle/Application/\\.jbroot-[0-9A-Fa-f]+"
+		                                                   withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, [value length])];
+		return plain.length || ![value length] ? plain : @"/";
+	}
+	if ([value isKindOfClass:NSArray.class]) {
+		NSMutableArray *plain = [NSMutableArray array];
+		for (id item in value) [plain addObject:WithoutRealPaths(item)];
+		return plain;
+	}
+	if ([value isKindOfClass:NSDictionary.class]) {
+		NSMutableDictionary *plain = [NSMutableDictionary dictionary];
+		for (NSString *key in value) plain[WithoutRealPaths(key)] = WithoutRealPaths(value[key]);
+		return plain;
+	}
+	return value;
+}
+
+// Once a daemon is installed, RootHide puts real paths in its property list and marks it with __Patched.
+// They hold the name of this device's jailbreak directory, so they lead nowhere on another one.
+static BOOL RestoreDaemon(NSString *file, NSString *copy) {
+	if (![file hasPrefix:@"/Library/LaunchDaemons/"] || ![file.pathExtension isEqualToString:@"plist"]) return YES;
+	NSData *data = [NSData dataWithContentsOfFile:copy];
+	NSPropertyListFormat format = NSPropertyListXMLFormat_v1_0;
+	id daemon = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:&format error:nil] : nil;
+	if (![daemon isKindOfClass:NSDictionary.class]) return YES; // not one RootHide could have changed
+	NSMutableDictionary *plain = WithoutRealPaths(daemon);
+	[plain removeObjectForKey:@"__Patched"];
+	if ([plain isEqual:daemon]) return YES;
+	return [[NSPropertyListSerialization dataWithPropertyList:plain format:format options:0 error:nil] writeToFile:copy atomically:NO];
+}
+
 #else
+
+static BOOL RestoreDaemon(NSString *file, NSString *copy) {
+	return YES;
+}
 
 static NSString *RealPath(NSString *listed) {
 	return listed;
@@ -139,6 +177,10 @@ static BOOL CopyFiles(NSArray<NSString *> *files, NSString *stage, NSUInteger *m
 		} else if (S_ISREG(info.st_mode)) {
 			if (copyfile(source.fileSystemRepresentation, copy.fileSystemRepresentation, NULL, COPYFILE_ALL | COPYFILE_NOFOLLOW) != 0) {
 				Report(@"cannot copy %@: %s", file, strerror(errno));
+				return NO;
+			}
+			if (!RestoreDaemon(file, copy)) {
+				Report(@"cannot take the real paths out of %@", file);
 				return NO;
 			}
 		} else if (!S_ISDIR(info.st_mode)) {
