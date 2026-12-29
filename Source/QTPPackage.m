@@ -62,6 +62,10 @@ static NSArray<NSString *> *PackageNames(NSString *field) {
 	NSString *author = [(fields[@"Author"] ?: fields[@"Maintainer"]) componentsSeparatedByString:@"<"].firstObject;
 	author = [author stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
 	_author = author.length ? author : nil;
+	_section = fields[@"Section"].length ? fields[@"Section"] : nil;
+	_summary = fields[@"Description"].length ? fields[@"Description"] : nil;
+	// dpkg counts in kibibytes.
+	_installedSize = fields[@"Installed-Size"].longLongValue * 1024;
 	_dependencies = [PackageNames(fields[@"Depends"]) arrayByAddingObjectsFromArray:PackageNames(fields[@"Pre-Depends"])];
 	_provides = PackageNames(fields[@"Provides"]);
 	return self;

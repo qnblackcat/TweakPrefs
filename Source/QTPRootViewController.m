@@ -420,9 +420,31 @@ static NSString *const kPinnedHeader = @"Pinned";
 		return;
 	}
 	NSMutableArray<NSString *> *lines = [NSMutableArray arrayWithObject:package.identifier];
-	[lines addObject:[QTPText(@"Version ") stringByAppendingString:package.version]];
-	if (package.author) [lines addObject:[QTPText(@"By ") stringByAppendingString:package.author]];
-	[self showMessage:[lines componentsJoinedByString:@"\n"] title:entry.title];
+	void (^add)(NSString *, NSString *) = ^(NSString *label, NSString *value) {
+		if (value.length) [lines addObject:[NSString stringWithFormat:@"%@: %@", label, value]];
+	};
+	add(QTPText(@"Version"), package.version);
+	add(QTPText(@"Author"), package.author);
+	add(QTPText(@"Section"), package.section);
+	add(QTPText(@"Architecture"), package.architecture);
+	if (package.installedSize) {
+		add(QTPText(@"Size"), [NSByteCountFormatter stringFromByteCount:package.installedSize countStyle:NSByteCountFormatterCountStyleFile]);
+	}
+	NSDate *date = package.installDate;
+	if (![date isEqualToDate:NSDate.distantPast]) {
+		add(QTPText(@"Installed"), [NSDateFormatter localizedStringFromDate:date dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle]);
+	}
+	add(QTPText(@"Depends on"), [package.dependencies componentsJoinedByString:@", "]);
+	if (package.summary) [lines addObject:[@"\n" stringByAppendingString:package.summary]];
+
+	UIAlertController *alert = [UIAlertController alertControllerWithTitle:entry.title
+	                                                               message:[lines componentsJoinedByString:@"\n"]
+	                                                        preferredStyle:UIAlertControllerStyleAlert];
+	[alert addAction:[UIAlertAction actionWithTitle:QTPText(@"Copy Bundle ID") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+		UIPasteboard.generalPasteboard.string = package.identifier;
+	}]];
+	[alert addAction:[UIAlertAction actionWithTitle:QTPText(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+	[self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)exportEntry:(QTPEntry *)entry {

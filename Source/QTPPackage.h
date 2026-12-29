@@ -8,6 +8,9 @@
 @property (nonatomic, copy, readonly) NSString *version;
 @property (nonatomic, copy, readonly) NSString *architecture;
 @property (nonatomic, copy, readonly) NSString *author; // without the mail address, nil when left out
+@property (nonatomic, copy, readonly) NSString *section; // nil when left out
+@property (nonatomic, copy, readonly) NSString *summary; // the first line of its description, nil when left out
+@property (nonatomic, readonly) long long installedSize; // in bytes, 0 when not known
 // Names of packages, without versions. Of several that would each do, all are in dependencies.
 @property (nonatomic, copy, readonly) NSArray<NSString *> *dependencies;
 @property (nonatomic, copy, readonly) NSArray<NSString *> *provides;
