@@ -4,6 +4,8 @@
 #import "QTPCommon.h"
 #import "QTPEntry.h"
 #import "QTPListOptions.h"
+#import "QTPMenuCell.h"
+#import "QTPRootViewController.h"
 #import "QTPSettingsApp.h"
 #import "QTPSpotlight.h"
 #import "QTPTabBarController.h"
@@ -11,13 +13,24 @@
 
 static NSString *const kCellIdentifier = @"switch";
 static NSString *const kIconCellIdentifier = @"icon";
+static NSString *const kThemeCellIdentifier = @"theme";
 
 typedef NS_ENUM(NSInteger, Section) {
 	SectionIcon,
-	SectionPages, // the logo, the search bar, the footnote, then the names in the tab bar
+	SectionTheme,
+	SectionPages, // the logo, the search bar, the footnote, the names in the tab bar, then the Respring button
 	SectionSpotlight,
 	SectionCount,
 };
+
+static NSString *ThemeTitle(UIUserInterfaceStyle style) {
+	switch (style) {
+		case UIUserInterfaceStyleUnspecified: return QTPText(@"System");
+		case UIUserInterfaceStyleLight: return QTPText(@"Light");
+		case UIUserInterfaceStyleDark: return QTPText(@"Dark");
+	}
+	return nil;
+}
 
 @implementation QTPAppearanceViewController
 
@@ -32,6 +45,7 @@ typedef NS_ENUM(NSInteger, Section) {
 	[super viewDidLoad];
 	[self.tableView registerClass:UITableViewCell.class forCellReuseIdentifier:kCellIdentifier];
 	[self.tableView registerClass:UITableViewCell.class forCellReuseIdentifier:kIconCellIdentifier];
+	[self.tableView registerClass:QTPMenuCell.class forCellReuseIdentifier:kThemeCellIdentifier];
 	self.navigationItem.backButtonDisplayMode = UINavigationItemBackButtonDisplayModeMinimal;
 }
 
@@ -46,11 +60,11 @@ typedef NS_ENUM(NSInteger, Section) {
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-	return section == SectionPages ? 4 : 1;
+	return section == SectionPages ? 5 : 1;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-	if (section == SectionIcon) return nil;
+	if (section == SectionIcon || section == SectionTheme) return nil;
 	if (section == SectionPages) return QTPText(@"The footnote is the small text at the end of the Home and Tools pages.");
 	// Why the switch is dimmed.
 	if (QTPShowsInSettings()) return QTPText(@"While tweaks show in Settings, their Spotlight results come from there.");
@@ -68,8 +82,33 @@ typedef NS_ENUM(NSInteger, Section) {
 	return cell;
 }
 
+- (UITableViewCell *)themeCellAtIndexPath:(NSIndexPath *)indexPath {
+	QTPMenuCell *cell = [self.tableView dequeueReusableCellWithIdentifier:kThemeCellIdentifier forIndexPath:indexPath];
+	__weak QTPAppearanceViewController *page = self;
+	NSMutableArray<UIMenuElement *> *choices = [NSMutableArray array];
+	for (NSNumber *style in @[@(UIUserInterfaceStyleUnspecified), @(UIUserInterfaceStyleLight), @(UIUserInterfaceStyleDark)]) {
+		UIAction *choice = [UIAction actionWithTitle:ThemeTitle(style.integerValue) image:nil identifier:nil handler:^(UIAction *action) {
+			[page chooseTheme:style.integerValue];
+		}];
+		choice.state = style.integerValue == QTPTheme() ? UIMenuElementStateOn : UIMenuElementStateOff;
+		[choices addObject:choice];
+	}
+	[cell showTitle:QTPText(@"Theme")
+	          value:ThemeTitle(QTPTheme())
+	          image:[UIImage systemImageNamed:@"circle.lefthalf.filled"]
+	           menu:[UIMenu menuWithTitle:@"" children:choices]];
+	return cell;
+}
+
+- (void)chooseTheme:(UIUserInterfaceStyle)style {
+	QTPSetTheme(style);
+	self.view.window.overrideUserInterfaceStyle = style;
+	[self.tableView reloadData];
+}
+
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
 	if (indexPath.section == SectionIcon) return [self iconCellAtIndexPath:indexPath];
+	if (indexPath.section == SectionTheme) return [self themeCellAtIndexPath:indexPath];
 	UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:kCellIdentifier forIndexPath:indexPath];
 	UIListContentConfiguration *content = [UIListContentConfiguration cellConfiguration];
 	UISwitch *toggle = [[UISwitch alloc] init];
@@ -96,11 +135,16 @@ typedef NS_ENUM(NSInteger, Section) {
 		symbol = @"text.aligncenter";
 		toggle.on = QTPShowsFootnote();
 		action = @selector(showsFootnoteChanged:);
-	} else {
+	} else if (indexPath.row == 3) {
 		content.text = QTPText(@"Show Tab Bar Labels");
 		symbol = @"dock.rectangle";
 		toggle.on = QTPShowsTabLabels();
 		action = @selector(showsTabLabelsChanged:);
+	} else {
+		content.text = QTPText(@"Show Respring Button");
+		symbol = @"arrow.clockwise";
+		toggle.on = QTPShowsRespringButton();
+		action = @selector(showsRespringButtonChanged:);
 	}
 	QTPSetSymbol(content, symbol);
 	[toggle addTarget:self action:action forControlEvents:UIControlEventValueChanged];
@@ -131,6 +175,13 @@ typedef NS_ENUM(NSInteger, Section) {
 - (void)showsTabLabelsChanged:(UISwitch *)toggle {
 	QTPSetShowsTabLabels(toggle.on);
 	[(QTPTabBarController *)self.tabBarController updateLabels];
+}
+
+- (void)showsRespringButtonChanged:(UISwitch *)toggle {
+	QTPSetShowsRespringButton(toggle.on);
+	// The Home tab may have a page of a tweak open.
+	UINavigationController *home = self.tabBarController.viewControllers.firstObject;
+	[(QTPRootViewController *)home.delegate updateRespringButtons];
 }
 
 - (void)inSpotlightChanged:(UISwitch *)toggle {

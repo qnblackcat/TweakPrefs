@@ -18,37 +18,9 @@ static UIImage *ModeImage(QTPViewMode mode) {
 }
 
 @implementation QTPViewOptionsCell {
-	UIButton *_button;
 	QTPList _list;
 	void (^_modeChanged)(void);
 	void (^_indexChanged)(void);
-}
-
-- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier {
-	if (!(self = [super initWithStyle:style reuseIdentifier:identifier])) return nil;
-	self.selectionStyle = UITableViewCellSelectionStyleNone;
-	UIImageView *arrows = [[UIImageView alloc] initWithImage:
-		[UIImage systemImageNamed:@"chevron.up.chevron.down" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightMedium]]];
-	arrows.tintColor = UIColor.secondaryLabelColor;
-	self.accessoryView = arrows;
-
-	_button = [UIButton buttonWithType:UIButtonTypeCustom];
-	_button.showsMenuAsPrimaryAction = YES;
-	_button.translatesAutoresizingMaskIntoConstraints = NO;
-	// On the cell itself, to be above the content and the arrows.
-	[self addSubview:_button];
-	[NSLayoutConstraint activateConstraints:@[
-		[_button.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
-		[_button.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
-		[_button.topAnchor constraintEqualToAnchor:self.topAnchor],
-		[_button.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
-	]];
-	return self;
-}
-
-- (void)layoutSubviews {
-	[super layoutSubviews];
-	[self bringSubviewToFront:_button];
 }
 
 - (void)showOptionsOfList:(QTPList)list modeChanged:(void (^)(void))modeChanged indexChanged:(void (^)(void))indexChanged {
@@ -59,14 +31,10 @@ static UIImage *ModeImage(QTPViewMode mode) {
 }
 
 - (void)update {
-	UIListContentConfiguration *content = [UIListContentConfiguration valueCellConfiguration];
-	content.image = [UIImage systemImageNamed:@"slider.horizontal.3"];
-	content.text = QTPText(@"View Options");
-	content.secondaryText = ModeTitle(QTPViewModeOfList(_list));
-	self.contentConfiguration = content;
-	_button.menu = [self menu];
-	_button.accessibilityLabel = content.text;
-	_button.accessibilityValue = content.secondaryText;
+	[self showTitle:QTPText(@"View Options")
+	          value:ModeTitle(QTPViewModeOfList(_list))
+	          image:[UIImage systemImageNamed:@"slider.horizontal.3"]
+	           menu:[self menu]];
 }
 
 - (void)chooseMode:(QTPViewMode)mode {

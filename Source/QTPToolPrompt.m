@@ -26,7 +26,7 @@ NSString *QTPToolSymbol(QTPTool tool) {
 
 static NSString *Message(QTPTool tool) {
 	switch (tool) {
-		case QTPToolRespring: return QTPText(@"Restarts SpringBoard.");
+		case QTPToolRespring: return nil; // the question says it all
 		case QTPToolSafeMode: return QTPText(@"Restarts SpringBoard without its tweaks.");
 		case QTPToolUICache:
 			return QTPText(@"Registers jailbreak apps again, for icons that are missing. This can take a while, and TweakPrefs may close.");

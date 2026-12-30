@@ -26,6 +26,14 @@ void QTPSetShowsLogo(BOOL shows);
 BOOL QTPShowsTabLabels(void);
 void QTPSetShowsTabLabels(BOOL shows);
 
+// Whether the pages of tweaks have a Respring button at the top right. On unless turned off.
+BOOL QTPShowsRespringButton(void);
+void QTPSetShowsRespringButton(BOOL shows);
+
+// A UIUserInterfaceStyle: light, dark, or unspecified to do as the system does, which is the default.
+NSInteger QTPTheme(void);
+void QTPSetTheme(NSInteger style);
+
 // Whether the Home tab has a search bar. On unless turned off in the Advanced tab.
 BOOL QTPShowsSearchBar(void);
 void QTPSetShowsSearchBar(BOOL shows);

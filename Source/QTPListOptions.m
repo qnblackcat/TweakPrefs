@@ -7,6 +7,8 @@ static NSString *const kFootnoteKey = @"ShowFootnote";
 static NSString *const kLogoKey = @"ShowLogo";
 static NSString *const kSearchBarKey = @"ShowSearchBar";
 static NSString *const kTabLabelsKey = @"ShowTabLabels";
+static NSString *const kRespringKey = @"ShowRespringButton";
+static NSString *const kThemeKey = @"Theme";
 static NSString *const kHiddenKey = @"HiddenEntries";
 static NSString *const kPinnedKey = @"PinnedEntries";
 
@@ -77,6 +79,23 @@ BOOL QTPShowsTabLabels(void) {
 
 void QTPSetShowsTabLabels(BOOL shows) {
 	[NSUserDefaults.standardUserDefaults setBool:shows forKey:kTabLabelsKey];
+}
+
+BOOL QTPShowsRespringButton(void) {
+	NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+	return ![defaults objectForKey:kRespringKey] || [defaults boolForKey:kRespringKey];
+}
+
+void QTPSetShowsRespringButton(BOOL shows) {
+	[NSUserDefaults.standardUserDefaults setBool:shows forKey:kRespringKey];
+}
+
+NSInteger QTPTheme(void) {
+	return [NSUserDefaults.standardUserDefaults integerForKey:kThemeKey];
+}
+
+void QTPSetTheme(NSInteger style) {
+	[NSUserDefaults.standardUserDefaults setInteger:style forKey:kThemeKey];
 }
 
 BOOL QTPShowsFootnote(void) {

@@ -548,15 +548,25 @@ static NSString *const kPinnedHeader = @"Pinned";
 
 #pragma mark - Navigation
 
-// On every page of a tweak. One that has a button of its own there keeps it.
+// On every page of a tweak, unless turned off. One that has a button of its own there keeps it.
 - (void)addRespringButtonTo:(UIViewController *)page {
-	if (page == self || page.navigationItem.rightBarButtonItems.count) return;
+	if (page == self) return;
+	UIBarButtonItem *shown = page.navigationItem.rightBarButtonItem;
+	if (!QTPShowsRespringButton()) {
+		if (shown.target == self && shown.action == @selector(respringTapped)) page.navigationItem.rightBarButtonItem = nil;
+		return;
+	}
+	if (page.navigationItem.rightBarButtonItems.count) return;
 	UIBarButtonItem *button = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:QTPToolSymbol(QTPToolRespring)]
 	                                                           style:UIBarButtonItemStylePlain
 	                                                          target:self
 	                                                          action:@selector(respringTapped)];
 	button.accessibilityLabel = QTPToolTitle(QTPToolRespring);
 	page.navigationItem.rightBarButtonItem = button;
+}
+
+- (void)updateRespringButtons {
+	for (UIViewController *page in self.navigationController.viewControllers) [self addRespringButtonTo:page];
 }
 
 - (void)respringTapped {

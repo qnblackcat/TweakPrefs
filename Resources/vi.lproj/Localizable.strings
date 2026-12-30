@@ -28,6 +28,11 @@
 "Show Tweaks in Spotlight" = "Hiện tweak trong Spotlight";
 "Show Search Bar" = "Hiện thanh tìm kiếm";
 "Show Logo" = "Hiện logo";
+"Show Respring Button" = "Hiện nút Respring";
+"Theme" = "Giao diện";
+"System" = "Theo hệ thống";
+"Light" = "Sáng";
+"Dark" = "Tối";
 "Show Footnote" = "Hiện chú thích cuối trang";
 "Show Tab Bar Labels" = "Hiện chữ ở thanh tab";
 "The footnote is the small text at the end of the Home and Tools pages." = "Chú thích là dòng chữ nhỏ ở cuối Trang chủ và trang Công cụ.";
@@ -99,7 +104,6 @@
 "Tweak settings" = "Cài đặt tweak";
 "Reboot" = "Khởi động lại";
 "Power Off" = "Tắt nguồn";
-"Restarts SpringBoard." = "Khởi động lại SpringBoard.";
 "Restarts SpringBoard without its tweaks." = "Khởi động lại SpringBoard và không nạp tweak.";
 "Registers jailbreak apps again, for icons that are missing. This can take a while, and TweakPrefs may close." = "Đăng ký lại các app jailbreak khi bị mất icon. Có thể mất một lúc và TweakPrefs có thể tự đóng.";
 "Restarts everything except the kernel. The device stays jailbroken." = "Khởi động lại mọi thứ trừ kernel. Máy vẫn giữ jailbreak.";

@@ -4,6 +4,7 @@
 #import "QTPLog.h"
 #import "QTPNavigationController.h"
 #import "QTPRootViewController.h"
+#import "QTPListOptions.h"
 #import "QTPSpotlight.h"
 #import "QTPTabBarController.h"
 #import "QTPToolPrompt.h"
@@ -68,6 +69,7 @@ static void SetIconMenu(void) {
 
 	self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
 	self.window.rootViewController = tabs;
+	self.window.overrideUserInterfaceStyle = QTPTheme();
 	((QTPAppDelegate *)UIApplication.sharedApplication.delegate).window = self.window;
 	[self.window makeKeyAndVisible];
 	SetIconMenu();
