@@ -13,12 +13,13 @@
 
 static NSString *const kCellIdentifier = @"switch";
 static NSString *const kIconCellIdentifier = @"icon";
-static NSString *const kThemeCellIdentifier = @"theme";
+static NSString *const kMenuCellIdentifier = @"menu";
 
 typedef NS_ENUM(NSInteger, Section) {
 	SectionIcon,
 	SectionTheme,
-	SectionPages, // the logo, the search bar, the footnote, the names in the tab bar, then the Respring button
+	SectionPageButton,
+	SectionPages, // the logo, the search bar, the footnote, then the names in the tab bar
 	SectionSpotlight,
 	SectionCount,
 };
@@ -28,6 +29,15 @@ static NSString *ThemeTitle(UIUserInterfaceStyle style) {
 		case UIUserInterfaceStyleUnspecified: return QTPText(@"System");
 		case UIUserInterfaceStyleLight: return QTPText(@"Light");
 		case UIUserInterfaceStyleDark: return QTPText(@"Dark");
+	}
+	return nil;
+}
+
+static NSString *PageButtonTitle(QTPPageButton button) {
+	switch (button) {
+		case QTPPageButtonRespring: return @"Respring";
+		case QTPPageButtonHome: return QTPText(@"Home");
+		case QTPPageButtonNone: return QTPText(@"Hidden");
 	}
 	return nil;
 }
@@ -45,7 +55,7 @@ static NSString *ThemeTitle(UIUserInterfaceStyle style) {
 	[super viewDidLoad];
 	[self.tableView registerClass:UITableViewCell.class forCellReuseIdentifier:kCellIdentifier];
 	[self.tableView registerClass:UITableViewCell.class forCellReuseIdentifier:kIconCellIdentifier];
-	[self.tableView registerClass:QTPMenuCell.class forCellReuseIdentifier:kThemeCellIdentifier];
+	[self.tableView registerClass:QTPMenuCell.class forCellReuseIdentifier:kMenuCellIdentifier];
 	self.navigationItem.backButtonDisplayMode = UINavigationItemBackButtonDisplayModeMinimal;
 }
 
@@ -60,11 +70,11 @@ static NSString *ThemeTitle(UIUserInterfaceStyle style) {
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-	return section == SectionPages ? 5 : 1;
+	return section == SectionPages ? 4 : 1;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-	if (section == SectionIcon || section == SectionTheme) return nil;
+	if (section == SectionIcon || section == SectionTheme || section == SectionPageButton) return nil;
 	if (section == SectionPages) return QTPText(@"The footnote is the small text at the end of the Home and Tools pages.");
 	// Why the switch is dimmed.
 	if (QTPShowsInSettings()) return QTPText(@"While tweaks show in Settings, their Spotlight results come from there.");
@@ -83,7 +93,7 @@ static NSString *ThemeTitle(UIUserInterfaceStyle style) {
 }
 
 - (UITableViewCell *)themeCellAtIndexPath:(NSIndexPath *)indexPath {
-	QTPMenuCell *cell = [self.tableView dequeueReusableCellWithIdentifier:kThemeCellIdentifier forIndexPath:indexPath];
+	QTPMenuCell *cell = [self.tableView dequeueReusableCellWithIdentifier:kMenuCellIdentifier forIndexPath:indexPath];
 	__weak QTPAppearanceViewController *page = self;
 	NSMutableArray<UIMenuElement *> *choices = [NSMutableArray array];
 	for (NSNumber *style in @[@(UIUserInterfaceStyleUnspecified), @(UIUserInterfaceStyleLight), @(UIUserInterfaceStyleDark)]) {
@@ -106,9 +116,36 @@ static NSString *ThemeTitle(UIUserInterfaceStyle style) {
 	[self.tableView reloadData];
 }
 
+- (UITableViewCell *)pageButtonCellAtIndexPath:(NSIndexPath *)indexPath {
+	QTPMenuCell *cell = [self.tableView dequeueReusableCellWithIdentifier:kMenuCellIdentifier forIndexPath:indexPath];
+	__weak QTPAppearanceViewController *page = self;
+	NSMutableArray<UIMenuElement *> *choices = [NSMutableArray array];
+	for (NSNumber *button in @[@(QTPPageButtonRespring), @(QTPPageButtonHome), @(QTPPageButtonNone)]) {
+		UIAction *choice = [UIAction actionWithTitle:PageButtonTitle(button.integerValue) image:nil identifier:nil handler:^(UIAction *action) {
+			[page choosePageButton:button.integerValue];
+		}];
+		choice.state = button.integerValue == QTPChosenPageButton() ? UIMenuElementStateOn : UIMenuElementStateOff;
+		[choices addObject:choice];
+	}
+	[cell showTitle:QTPText(@"Top Right Button")
+	          value:PageButtonTitle(QTPChosenPageButton())
+	          image:[UIImage systemImageNamed:@"arrow.up.right.square"]
+	           menu:[UIMenu menuWithTitle:@"" children:choices]];
+	return cell;
+}
+
+- (void)choosePageButton:(QTPPageButton)button {
+	QTPSetPageButton(button);
+	// The Home tab may have a page of a tweak open.
+	UINavigationController *home = self.tabBarController.viewControllers.firstObject;
+	[(QTPRootViewController *)home.delegate updatePageButtons];
+	[self.tableView reloadData];
+}
+
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
 	if (indexPath.section == SectionIcon) return [self iconCellAtIndexPath:indexPath];
 	if (indexPath.section == SectionTheme) return [self themeCellAtIndexPath:indexPath];
+	if (indexPath.section == SectionPageButton) return [self pageButtonCellAtIndexPath:indexPath];
 	UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:kCellIdentifier forIndexPath:indexPath];
 	UIListContentConfiguration *content = [UIListContentConfiguration cellConfiguration];
 	UISwitch *toggle = [[UISwitch alloc] init];
@@ -135,16 +172,11 @@ static NSString *ThemeTitle(UIUserInterfaceStyle style) {
 		symbol = @"text.aligncenter";
 		toggle.on = QTPShowsFootnote();
 		action = @selector(showsFootnoteChanged:);
-	} else if (indexPath.row == 3) {
+	} else {
 		content.text = QTPText(@"Show Tab Bar Labels");
 		symbol = @"dock.rectangle";
 		toggle.on = QTPShowsTabLabels();
 		action = @selector(showsTabLabelsChanged:);
-	} else {
-		content.text = QTPText(@"Show Respring Button");
-		symbol = @"arrow.clockwise";
-		toggle.on = QTPShowsRespringButton();
-		action = @selector(showsRespringButtonChanged:);
 	}
 	QTPSetSymbol(content, symbol);
 	[toggle addTarget:self action:action forControlEvents:UIControlEventValueChanged];
@@ -175,13 +207,6 @@ static NSString *ThemeTitle(UIUserInterfaceStyle style) {
 - (void)showsTabLabelsChanged:(UISwitch *)toggle {
 	QTPSetShowsTabLabels(toggle.on);
 	[(QTPTabBarController *)self.tabBarController updateLabels];
-}
-
-- (void)showsRespringButtonChanged:(UISwitch *)toggle {
-	QTPSetShowsRespringButton(toggle.on);
-	// The Home tab may have a page of a tweak open.
-	UINavigationController *home = self.tabBarController.viewControllers.firstObject;
-	[(QTPRootViewController *)home.delegate updateRespringButtons];
 }
 
 - (void)inSpotlightChanged:(UISwitch *)toggle {

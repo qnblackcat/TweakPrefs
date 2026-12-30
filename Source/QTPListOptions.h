@@ -26,9 +26,14 @@ void QTPSetShowsLogo(BOOL shows);
 BOOL QTPShowsTabLabels(void);
 void QTPSetShowsTabLabels(BOOL shows);
 
-// Whether the pages of tweaks have a Respring button at the top right. On unless turned off.
-BOOL QTPShowsRespringButton(void);
-void QTPSetShowsRespringButton(BOOL shows);
+// The button at the top right of the pages of tweaks. Respring unless changed.
+typedef NS_ENUM(NSInteger, QTPPageButton) {
+	QTPPageButtonRespring,
+	QTPPageButtonHome, // back to the list of the Home tab
+	QTPPageButtonNone,
+};
+QTPPageButton QTPChosenPageButton(void);
+void QTPSetPageButton(QTPPageButton button);
 
 // A UIUserInterfaceStyle: light, dark, or unspecified to do as the system does, which is the default.
 NSInteger QTPTheme(void);

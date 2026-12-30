@@ -548,25 +548,36 @@ static NSString *const kPinnedHeader = @"Pinned";
 
 #pragma mark - Navigation
 
-// On every page of a tweak, unless turned off. One that has a button of its own there keeps it.
-- (void)addRespringButtonTo:(UIViewController *)page {
+// On every page of a tweak, the one chosen in Appearance. A page that has a button of its own there keeps it.
+- (void)addPageButtonTo:(UIViewController *)page {
 	if (page == self) return;
 	UIBarButtonItem *shown = page.navigationItem.rightBarButtonItem;
-	if (!QTPShowsRespringButton()) {
-		if (shown.target == self && shown.action == @selector(respringTapped)) page.navigationItem.rightBarButtonItem = nil;
+	BOOL ours = shown && shown.target == self;
+	if (!ours && page.navigationItem.rightBarButtonItems.count) return;
+	QTPPageButton chosen = QTPChosenPageButton();
+	if (chosen == QTPPageButtonNone) {
+		if (ours) page.navigationItem.rightBarButtonItem = nil;
 		return;
 	}
-	if (page.navigationItem.rightBarButtonItems.count) return;
-	UIBarButtonItem *button = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:QTPToolSymbol(QTPToolRespring)]
+	BOOL home = chosen == QTPPageButtonHome;
+	SEL action = home ? @selector(homeTapped) : @selector(respringTapped);
+	if (ours && shown.action == action) return;
+	UIBarButtonItem *button = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:home ? @"house" : QTPToolSymbol(QTPToolRespring)]
 	                                                           style:UIBarButtonItemStylePlain
 	                                                          target:self
-	                                                          action:@selector(respringTapped)];
-	button.accessibilityLabel = QTPToolTitle(QTPToolRespring);
+	                                                          action:action];
+	button.accessibilityLabel = home ? QTPText(@"Home") : QTPToolTitle(QTPToolRespring);
 	page.navigationItem.rightBarButtonItem = button;
 }
 
-- (void)updateRespringButtons {
-	for (UIViewController *page in self.navigationController.viewControllers) [self addRespringButtonTo:page];
+- (void)updatePageButtons {
+	for (UIViewController *page in self.navigationController.viewControllers) [self addPageButtonTo:page];
+}
+
+- (void)homeTapped {
+	// A text field only saves what was typed once it is left.
+	[self.navigationController.topViewController.view endEditing:YES];
+	[self.navigationController popToRootViewControllerAnimated:YES];
 }
 
 - (void)respringTapped {
@@ -581,7 +592,7 @@ static NSString *const kPinnedHeader = @"Pinned";
                     animated:(BOOL)animated {
 	// Only the arrow leads back to it, since a name beside that would push the title aside.
 	viewController.navigationItem.backButtonDisplayMode = UINavigationItemBackButtonDisplayModeMinimal;
-	[self addRespringButtonTo:viewController];
+	[self addPageButtonTo:viewController];
 }
 
 - (void)navigationController:(UINavigationController *)navigationController
@@ -593,7 +604,7 @@ static NSString *const kPinnedHeader = @"Pinned";
 		return;
 	}
 	// The page may have cleared its buttons as it appeared.
-	[self addRespringButtonTo:viewController];
+	[self addPageButtonTo:viewController];
 	QTPLog(@"[open] on screen: %@", NSStringFromClass(viewController.class));
 	QTPSetPendingPage(nil);
 }

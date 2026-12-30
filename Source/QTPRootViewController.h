@@ -7,7 +7,7 @@
 // title. Needs the controller to be in its navigation controller.
 - (void)openEntryNamed:(NSString *)name;
 
-// To be called when QTPShowsRespringButton has changed.
-- (void)updateRespringButtons;
+// To be called when the choice of QTPChosenPageButton has changed.
+- (void)updatePageButtons;
 
 @end
