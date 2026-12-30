@@ -1,6 +1,4 @@
 TARGET := iphone:clang:26.5:15.0
-# Like other jailbreak apps, arm64 only: an arm64e main program is not known to launch everywhere.
-# The cost is that a preference bundle built for arm64e alone cannot be loaded.
 ARCHS = arm64
 
 INSTALL_TARGET_PROCESSES = TweakPrefs
@@ -10,7 +8,6 @@ include $(THEOS)/makefiles/common.mk
 APPLICATION_NAME = TweakPrefs
 TOOL_NAME = tweakprefs-helper
 
-# All of Source, except the two files that only the helper uses.
 TweakPrefs_FILES = $(filter-out Source/QTPHelper.m Source/QTPRepack.m,$(wildcard Source/*.m Source/*.x))
 TweakPrefs_FRAMEWORKS = UIKit CoreGraphics QuartzCore CoreSpotlight UniformTypeIdentifiers
 TweakPrefs_PRIVATE_FRAMEWORKS = Preferences FrontBoardServices SpringBoardServices
