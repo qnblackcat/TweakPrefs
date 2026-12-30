@@ -6,6 +6,7 @@ static NSString *const kIndexKey = @"ShowLetterIndex";
 static NSString *const kFootnoteKey = @"ShowFootnote";
 static NSString *const kLogoKey = @"ShowLogo";
 static NSString *const kSearchBarKey = @"ShowSearchBar";
+static NSString *const kSearchSettingsKey = @"SearchSettings";
 static NSString *const kTabLabelsKey = @"ShowTabLabels";
 static NSString *const kPageButtonKey = @"PageButton";
 static NSString *const kThemeKey = @"Theme";
@@ -113,6 +114,15 @@ BOOL QTPShowsSearchBar(void) {
 
 void QTPSetShowsSearchBar(BOOL shows) {
 	[NSUserDefaults.standardUserDefaults setBool:shows forKey:kSearchBarKey];
+}
+
+BOOL QTPSearchesSettings(void) {
+	NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+	return ![defaults objectForKey:kSearchSettingsKey] || [defaults boolForKey:kSearchSettingsKey];
+}
+
+void QTPSetSearchesSettings(BOOL searches) {
+	[NSUserDefaults.standardUserDefaults setBool:searches forKey:kSearchSettingsKey];
 }
 
 static NSSet<NSString *> *Entries(NSString *key) {

@@ -19,10 +19,17 @@ typedef NS_ENUM(NSInteger, Section) {
 	SectionIcon,
 	SectionTheme,
 	SectionPageButton,
-	SectionPages, // the logo, the search bar, the footnote, then the names in the tab bar
+	SectionPages, // see PageRow
 	SectionSpotlight,
 	SectionCount,
 };
+
+// The switches of SectionPages. The one below the search bar is only there while there is a search bar.
+typedef NS_ENUM(NSInteger, PageRow) { PageRowLogo, PageRowSearchBar, PageRowSearchSettings, PageRowFootnote, PageRowTabLabels };
+
+static PageRow PageRowAt(NSInteger row) {
+	return !QTPShowsSearchBar() && row >= PageRowSearchSettings ? row + 1 : row;
+}
 
 static NSString *ThemeTitle(UIUserInterfaceStyle style) {
 	switch (style) {
@@ -70,7 +77,8 @@ static NSString *PageButtonTitle(QTPPageButton button) {
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-	return section == SectionPages ? 4 : 1;
+	if (section != SectionPages) return 1;
+	return QTPShowsSearchBar() ? 5 : 4;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
@@ -151,23 +159,29 @@ static NSString *PageButtonTitle(QTPPageButton button) {
 	UISwitch *toggle = [[UISwitch alloc] init];
 	NSString *symbol;
 	SEL action;
+	PageRow row = PageRowAt(indexPath.row);
 	if (indexPath.section == SectionSpotlight) {
 		content.text = QTPText(@"Show Tweaks in Spotlight");
 		symbol = @"sparkle.magnifyingglass";
 		toggle.on = QTPIsInSpotlight();
 		toggle.enabled = !QTPShowsInSettings();
 		action = @selector(inSpotlightChanged:);
-	} else if (indexPath.row == 0) {
+	} else if (row == PageRowLogo) {
 		content.text = QTPText(@"Show Logo");
 		symbol = @"photo";
 		toggle.on = QTPShowsLogo();
 		action = @selector(showsLogoChanged:);
-	} else if (indexPath.row == 1) {
+	} else if (row == PageRowSearchBar) {
 		content.text = QTPText(@"Show Search Bar");
 		symbol = @"magnifyingglass";
 		toggle.on = QTPShowsSearchBar();
 		action = @selector(showsSearchBarChanged:);
-	} else if (indexPath.row == 2) {
+	} else if (row == PageRowSearchSettings) {
+		content.text = QTPText(@"Search Inside Tweak's Settings");
+		symbol = @"text.magnifyingglass";
+		toggle.on = QTPSearchesSettings();
+		action = @selector(searchesSettingsChanged:);
+	} else if (row == PageRowFootnote) {
 		content.text = QTPText(@"Show Footnote");
 		symbol = @"text.aligncenter";
 		toggle.on = QTPShowsFootnote();
@@ -198,6 +212,16 @@ static NSString *PageButtonTitle(QTPPageButton button) {
 
 - (void)showsSearchBarChanged:(UISwitch *)toggle {
 	QTPSetShowsSearchBar(toggle.on);
+	NSArray<NSIndexPath *> *below = @[[NSIndexPath indexPathForRow:PageRowSearchSettings inSection:SectionPages]];
+	if (toggle.on) {
+		[self.tableView insertRowsAtIndexPaths:below withRowAnimation:UITableViewRowAnimationFade];
+	} else {
+		[self.tableView deleteRowsAtIndexPaths:below withRowAnimation:UITableViewRowAnimationFade];
+	}
+}
+
+- (void)searchesSettingsChanged:(UISwitch *)toggle {
+	QTPSetSearchesSettings(toggle.on);
 }
 
 - (void)showsFootnoteChanged:(UISwitch *)toggle {

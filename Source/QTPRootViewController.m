@@ -13,6 +13,7 @@
 #import "QTPPackage.h"
 #import "QTPPaneBuilder.h"
 #import "QTPReset.h"
+#import "QTPSettingsSearch.h"
 #import "QTPSpotlight.h"
 #import "QTPToolPrompt.h"
 #import "QTPTweakManager.h"
@@ -25,14 +26,18 @@
 
 static NSString *const kCellIdentifier = @"entry";
 static NSString *const kOptionCellIdentifier = @"option";
+static NSString *const kSettingCellIdentifier = @"setting";
 static NSString *const kPinnedHeader = @"Pinned";
+static NSString *const kSettingsHeader = @"Settings";
 
 @implementation QTPRootViewController {
 	NSArray<QTPEntry *> *_entries;
 	NSDictionary<NSString *, NSDate *> *_dates; // when they were installed, nil until needed
 	BOOL _showsOptions; // whether there is a section with the row of the view options above these
 	// What is on screen. Never without a section, since the footer of an empty one says why.
-	NSArray<NSArray<QTPEntry *> *> *_sections;
+	// While searching, one of them can hold QTPSetting instead of entries.
+	NSArray<NSArray *> *_sections;
+	NSArray<QTPSetting *> *_settings; // what a search looks through, nil until needed
 	NSArray<NSString *> *_headers; // one per section, nil for none
 	NSSet<NSString *> *_hidden;
 	NSSet<NSString *> *_disabledLibraries;
@@ -52,6 +57,7 @@ static NSString *const kPinnedHeader = @"Pinned";
 	NSString *name = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleDisplayName"];
 	self.navigationItem.backButtonTitle = name;
 	[self.tableView registerClass:UITableViewCell.class forCellReuseIdentifier:kCellIdentifier];
+	[self.tableView registerClass:UITableViewCell.class forCellReuseIdentifier:kSettingCellIdentifier];
 	[self.tableView registerClass:QTPViewOptionsCell.class forCellReuseIdentifier:kOptionCellIdentifier];
 
 	// In the list rather than in the navigation bar, where it would cover the logo.
@@ -79,7 +85,8 @@ static NSString *const kPinnedHeader = @"Pinned";
 		_header.showsSearchBar = QTPShowsSearchBar();
 		self.tableView.tableHeaderView = _header;
 	}
-	if (![_hidden isEqualToSet:QTPHiddenEntries()]) [self applySearch];
+	// While searching, what is looked through may have been changed in Appearance.
+	if ([self searchText].length || ![_hidden isEqualToSet:QTPHiddenEntries()]) [self applySearch];
 }
 
 // Marks the tweaks that are turned off, which is done in the Tools tab.
@@ -115,6 +122,7 @@ static NSString *const kPinnedHeader = @"Pinned";
 - (void)reloadEntries {
 	_entries = [QTPEntry installedEntries];
 	_dates = nil;
+	_settings = nil;
 	QTPLog(@"[list] %lu entries", (unsigned long)_entries.count);
 	QTPIndexEntries(_entries);
 	[self applySearch];
@@ -157,7 +165,13 @@ static NSString *const kPinnedHeader = @"Pinned";
 		NSPredicate *matches = [NSPredicate predicateWithBlock:^BOOL(QTPEntry *entry, NSDictionary *bindings) {
 			return [entry.title localizedStandardContainsString:text];
 		}];
-		_sections = @[[all filteredArrayUsingPredicate:matches]];
+		NSArray<QTPEntry *> *tweaks = [all filteredArrayUsingPredicate:matches];
+		NSArray<QTPSetting *> *settings = [self settingsMatching:text];
+		_sections = @[tweaks];
+		if (settings.count) {
+			_sections = tweaks.count ? @[tweaks, settings] : @[settings];
+			_headers = tweaks.count ? @[QTPText(@"Tweaks"), kSettingsHeader] : @[kSettingsHeader];
+		}
 	} else {
 		NSPredicate *shown = [NSPredicate predicateWithBlock:^BOOL(QTPEntry *entry, NSDictionary *bindings) {
 			return ![self->_hidden containsObject:entry.identifier];
@@ -185,6 +199,16 @@ static NSString *const kPinnedHeader = @"Pinned";
 			_headers = [@[kPinnedHeader] arrayByAddingObjectsFromArray:others.count ? _headers : @[]];
 		}
 	}
+}
+
+// A single letter would find nearly every row.
+- (NSArray<QTPSetting *> *)settingsMatching:(NSString *)text {
+	if (!QTPSearchesSettings() || text.length < 2) return @[];
+	if (!_settings) _settings = [QTPSetting settingsOfEntries:_entries];
+	NSPredicate *matches = [NSPredicate predicateWithBlock:^BOOL(QTPSetting *setting, NSDictionary *bindings) {
+		return [setting.title localizedStandardContainsString:text];
+	}];
+	return [_settings filteredArrayUsingPredicate:matches];
 }
 
 - (void)applySearch {
@@ -265,6 +289,25 @@ static NSString *const kPinnedHeader = @"Pinned";
 	return _sections[indexPath.section - _showsOptions][indexPath.row];
 }
 
+// nil for a row of a tweak.
+- (QTPSetting *)settingAtIndexPath:(NSIndexPath *)indexPath {
+	id item = _sections[indexPath.section - _showsOptions][indexPath.row];
+	return [item isKindOfClass:QTPSetting.class] ? item : nil;
+}
+
+- (UITableViewCell *)cellForSetting:(QTPSetting *)setting atIndexPath:(NSIndexPath *)indexPath {
+	UITableViewCell *cell = [self.tableView dequeueReusableCellWithIdentifier:kSettingCellIdentifier forIndexPath:indexPath];
+	UIListContentConfiguration *content = setting.entry.listContent;
+	content.text = setting.title;
+	NSString *page = setting.pageTitle ?: setting.page;
+	content.secondaryText = page ? [NSString stringWithFormat:@"%@ › %@", setting.entry.title, page] : setting.entry.title;
+	content.secondaryTextProperties.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+	content.secondaryTextProperties.color = UIColor.secondaryLabelColor;
+	cell.contentConfiguration = content;
+	cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+	return cell;
+}
+
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
 	return [self isOptionSection:section] ? 1 : _sections[section - _showsOptions].count;
 }
@@ -272,6 +315,7 @@ static NSString *const kPinnedHeader = @"Pinned";
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
 	if ([self isOptionSection:section]) return nil;
 	NSString *header = _headers[section - _showsOptions];
+	if ([header isEqualToString:kSettingsHeader]) return QTPText(@"Settings");
 	return [header isEqualToString:kPinnedHeader] ? QTPText(@"Pinned") : header;
 }
 
@@ -285,7 +329,7 @@ static NSString *const kPinnedHeader = @"Pinned";
 }
 
 - (NSArray<NSString *> *)sectionIndexTitlesForTableView:(UITableView *)tableView {
-	if (!_headers || QTPViewModeOfList(QTPListHome) != QTPViewByLetter || !QTPShowsLetterIndex(QTPListHome)) return nil;
+	if (!_headers || [self searchText].length || QTPViewModeOfList(QTPListHome) != QTPViewByLetter || !QTPShowsLetterIndex(QTPListHome)) return nil;
 	NSMutableArray<NSString *> *titles = [_headers mutableCopy];
 	if ([titles.firstObject isEqualToString:kPinnedHeader]) titles[0] = @"★";
 	return titles;
@@ -308,6 +352,8 @@ static NSString *const kPinnedHeader = @"Pinned";
 		[options showOptionsOfList:QTPListHome modeChanged:^{ [page modeChanged]; } indexChanged:^{ [page.tableView reloadSectionIndexTitles]; }];
 		return options;
 	}
+	QTPSetting *setting = [self settingAtIndexPath:indexPath];
+	if (setting) return [self cellForSetting:setting atIndexPath:indexPath];
 	UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:kCellIdentifier forIndexPath:indexPath];
 	QTPEntry *entry = [self entryAtIndexPath:indexPath];
 	UIListContentConfiguration *content = entry.listContent;
@@ -327,9 +373,13 @@ static NSString *const kPinnedHeader = @"Pinned";
 	// A second tap during the transition would push the same page twice, which UIKit does not allow.
 	if (self.navigationController.topViewController != self) return;
 
-	if (![self openEntry:[self entryAtIndexPath:indexPath] animated:YES]) {
+	QTPSetting *setting = [self settingAtIndexPath:indexPath];
+	QTPEntry *entry = setting ? setting.entry : [self entryAtIndexPath:indexPath];
+	if (![self openEntry:entry animated:YES]) {
 		[tableView deselectRowAtIndexPath:indexPath animated:YES];
+		return;
 	}
+	[setting revealInPage:self.navigationController.topViewController];
 }
 
 #pragma mark - Menu of a row
@@ -337,7 +387,7 @@ static NSString *const kPinnedHeader = @"Pinned";
 - (UIContextMenuConfiguration *)tableView:(UITableView *)tableView
 	contextMenuConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath
 	                                    point:(CGPoint)point {
-	if ([self isOptionSection:indexPath.section]) return nil;
+	if ([self isOptionSection:indexPath.section] || [self settingAtIndexPath:indexPath]) return nil;
 	QTPEntry *entry = [self entryAtIndexPath:indexPath];
 	return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) {
 		return [self menuForEntry:entry];

@@ -43,6 +43,10 @@ void QTPSetTheme(NSInteger style);
 BOOL QTPShowsSearchBar(void);
 void QTPSetShowsSearchBar(BOOL shows);
 
+// Whether searching also finds the rows of the tweaks' settings. On unless turned off.
+BOOL QTPSearchesSettings(void);
+void QTPSetSearchesSettings(BOOL searches);
+
 // Whether the Home and Tools tabs have their small text at the end. On unless turned off.
 BOOL QTPShowsFootnote(void);
 void QTPSetShowsFootnote(BOOL shows);
