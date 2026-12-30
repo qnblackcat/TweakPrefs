@@ -1,6 +1,9 @@
 #import "QTPAppDelegate.h"
 #import "QTPText.h"
 #import "QTPAdvancedViewController.h"
+#import "QTPHunt.h"
+#import "QTPTweakManager.h"
+#import "QTPTweaksViewController.h"
 #import "QTPLog.h"
 #import "QTPNavigationController.h"
 #import "QTPRootViewController.h"
@@ -78,6 +81,14 @@ static void SetIconMenu(void) {
 	if (options.URLContexts.count) [self scene:scene openURLContexts:options.URLContexts];
 	for (NSUserActivity *activity in options.userActivities) [self scene:scene continueUserActivity:activity];
 	if (options.shortcutItem) [self runShortcutItem:options.shortcutItem];
+
+	// A respring ends the app, and the next thing while looking for a broken tweak is to answer.
+	BOOL asked = options.URLContexts.count || options.userActivities.count || options.shortcutItem;
+	if (!asked && QTPHuntIsOn() && QTPCanManageTweaks()) {
+		UINavigationController *navigation = _tools.navigationController;
+		tabs.selectedViewController = navigation;
+		[navigation pushViewController:[[QTPTweaksViewController alloc] init] animated:NO];
+	}
 }
 
 - (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)contexts {

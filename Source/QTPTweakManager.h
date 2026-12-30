@@ -26,8 +26,13 @@ BOOL QTPCanManageTweaks(void);
 @end
 
 // Both come back on the main queue with nil or what went wrong.
-void QTPSetLibrariesEnabled(QTPTweak *tweak, NSArray<NSString *> *libraries, BOOL enabled, void (^completion)(NSString *error));
 void QTPEnableAllTweaks(void (^completion)(NSString *error));
+// Of the libraries in `tweaks`, by package identifier, turns those in `off` off and the rest on. One
+// package that fails does not stop the others.
+// What this is up to is told to QTPTweaksProgress, on the main queue.
+extern void (^QTPTweaksProgress)(NSUInteger done, NSUInteger total);
+void QTPSetTweaksEnabled(NSDictionary<NSString *, NSArray<NSString *> *> *tweaks, NSSet<NSString *> *off,
+                         void (^completion)(NSString *error));
 
 // Whether anything was changed since the app started, which a respring puts into effect.
 BOOL QTPTweaksWereChanged(void);

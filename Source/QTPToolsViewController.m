@@ -6,6 +6,7 @@
 #import "QTPCommon.h"
 #import "QTPDiversion.h"
 #import "QTPToolPrompt.h"
+#import "QTPHunt.h"
 #import "QTPTweakManager.h"
 #import "QTPTweaksViewController.h"
 #import <sys/sysctl.h>
@@ -219,6 +220,8 @@ static NSString *Load(void) {
 		});
 	}]];
 	[alert addAction:[UIAlertAction actionWithTitle:QTPText(@"Keep Them Off") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+		// A search for a broken tweak would turn them on later.
+		QTPHuntForget();
 		[self setManagesTweaks:NO];
 	}]];
 	[alert addAction:[UIAlertAction actionWithTitle:QTPText(@"Cancel") style:UIAlertActionStyleCancel handler:^(UIAlertAction *action) {

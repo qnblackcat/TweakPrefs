@@ -1,5 +1,6 @@
 #import "QTPTweakManager.h"
 #import "QTPDiversion.h"
+#import "QTPHunt.h"
 #import "QTPLog.h"
 #import "QTPText.h"
 #import "QTPTools.h"
@@ -8,6 +9,7 @@
 static NSString *const kManagesKey = @"ManageTweaks";
 
 static BOOL gChanged;
+void (^QTPTweaksProgress)(NSUInteger done, NSUInteger total);
 
 BOOL QTPManagesTweaks(void) {
 	return [NSUserDefaults.standardUserDefaults boolForKey:kManagesKey];
@@ -55,12 +57,18 @@ BOOL QTPTweaksWereChanged(void) {
 
 @end
 
+// Returns why it failed, or nil.
+static NSString *Helper(NSArray<NSString *> *arguments) {
+	int code = 0;
+	NSString *error = QTPRunHelper(arguments, &code);
+	if (!error && code != 0) error = [NSString stringWithFormat:QTPText(@"It failed with code %d. Details are in %@."), code, QTPLogPath];
+	QTPLog(@"[tweaks] %@: %@", [arguments componentsJoinedByString:@" "], error ?: @"done");
+	return error;
+}
+
 static void RunHelper(NSArray<NSString *> *arguments, void (^completion)(NSString *)) {
 	dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-		int code = 0;
-		NSString *error = QTPRunHelper(arguments, &code);
-		if (!error && code != 0) error = [NSString stringWithFormat:QTPText(@"It failed with code %d. Details are in %@."), code, QTPLogPath];
-		QTPLog(@"[tweaks] %@: %@", [arguments componentsJoinedByString:@" "], error ?: @"done");
+		NSString *error = Helper(arguments);
 		dispatch_async(dispatch_get_main_queue(), ^{
 			// Turning all of them on can fail for some only.
 			gChanged = YES;
@@ -69,13 +77,46 @@ static void RunHelper(NSArray<NSString *> *arguments, void (^completion)(NSStrin
 	});
 }
 
-void QTPSetLibrariesEnabled(QTPTweak *tweak, NSArray<NSString *> *libraries, BOOL enabled, void (^completion)(NSString *)) {
-	NSArray<NSString *> *arguments = @[enabled ? @"enable" : @"disable", tweak.package.identifier];
-	RunHelper([arguments arrayByAddingObjectsFromArray:libraries], completion);
+void QTPEnableAllTweaks(void (^completion)(NSString *)) {
+	RunHelper(@[@"enable-all"], ^(NSString *error) {
+		if (!error) QTPHuntForget();
+		completion(error);
+	});
 }
 
-void QTPEnableAllTweaks(void (^completion)(NSString *)) {
-	RunHelper(@[@"enable-all"], completion);
+void QTPSetTweaksEnabled(NSDictionary<NSString *, NSArray<NSString *> *> *tweaks, NSSet<NSString *> *off,
+                         void (^completion)(NSString *)) {
+	dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+		NSSet<NSString *> *disabled = QTPDisabledLibraries();
+		// The arguments of the helper, for what is not yet as wanted.
+		NSMutableArray<NSArray<NSString *> *> *changes = [NSMutableArray array];
+		for (NSString *identifier in tweaks) {
+			NSMutableArray<NSString *> *enable = [NSMutableArray arrayWithObjects:@"enable", identifier, nil];
+			NSMutableArray<NSString *> *disable = [NSMutableArray arrayWithObjects:@"disable", identifier, nil];
+			for (NSString *library in tweaks[identifier]) {
+				BOOL wanted = ![off containsObject:library];
+				if ([disabled containsObject:library] == wanted) [wanted ? enable : disable addObject:library];
+			}
+			// Without names the helper would change every library of the package.
+			if (enable.count > 2) [changes addObject:enable];
+			if (disable.count > 2) [changes addObject:disable];
+		}
+		NSString *failure = nil;
+		NSUInteger done = 0;
+		for (NSArray<NSString *> *change in changes) {
+			NSUInteger now = ++done;
+			dispatch_async(dispatch_get_main_queue(), ^{
+				if (QTPTweaksProgress) QTPTweaksProgress(now, changes.count);
+			});
+			NSString *error = Helper(change);
+			// A package removed since then has nothing to change.
+			if (error && [QTPPackage packageWithIdentifier:change[1]]) failure = error;
+		}
+		dispatch_async(dispatch_get_main_queue(), ^{
+			gChanged = YES;
+			completion(failure);
+		});
+	});
 }
 
 NSDictionary<NSString *, NSNumber *> *QTPDisabledEntries(void) {

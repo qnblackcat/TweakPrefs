@@ -6,6 +6,9 @@
 
 static NSString *const kCellIdentifier = @"switch";
 
+@implementation QTPPendingChanges
+@end
+
 @interface QTPSwitchCell : UITableViewCell
 @property (nonatomic, strong) UISwitch *toggle;
 @end
@@ -19,6 +22,7 @@ static NSString *const kCellIdentifier = @"switch";
 
 - (void)viewDidLoad {
 	[super viewDidLoad];
+	if (!_pending) _pending = [[QTPPendingChanges alloc] init];
 	[self.tableView registerClass:QTPSwitchCell.class forCellReuseIdentifier:kCellIdentifier];
 	self.navigationItem.backButtonDisplayMode = UINavigationItemBackButtonDisplayModeMinimal;
 	self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:QTPText(@"Apply") style:UIBarButtonItemStylePlain
@@ -31,12 +35,46 @@ static NSString *const kCellIdentifier = @"switch";
 }
 
 - (void)apply {
-	QTPAskToRunTool(QTPToolRespring, self, nil, nil);
+	NSSet<NSString *> *off = self.pending.off;
+	if (!off) {
+		QTPAskToRunTool(QTPToolRespring, self, nil, nil);
+		return;
+	}
+	UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Respring?" message:nil preferredStyle:UIAlertControllerStyleAlert];
+	[alert addAction:[UIAlertAction actionWithTitle:QTPText(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+	[alert addAction:[UIAlertAction actionWithTitle:@"Respring" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+		NSDictionary<NSString *, NSArray<NSString *> *> *tweaks = self.pending.tweaks;
+		[self runBulk:^(void (^done)(NSString *)) {
+			QTPSetTweaksEnabled(tweaks, off, ^(NSString *error) {
+				self.pending.off = nil;
+				// With nothing to be off, those of packages that are gone go on too.
+				if (!error && !off.count) {
+					QTPEnableAllTweaks(done);
+				} else {
+					done(error);
+				}
+			});
+		} then:^(NSString *error) {
+			if (error) return;
+			QTPRunTool(QTPToolRespring, ^(NSString *failure) {
+				if (failure) QTPShowMessage(@"Respring", failure, self);
+			});
+		}];
+	}]];
+	[self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)setPendingOff:(NSSet<NSString *> *)off {
+	self.pending.off = off;
+	[self refresh];
 }
 
 - (void)refresh {
-	_disabled = QTPDisabledLibraries();
-	self.navigationItem.rightBarButtonItem.enabled = QTPTweaksWereChanged();
+	NSSet<NSString *> *now = QTPDisabledLibraries();
+	// Nothing waits once everything is switched back.
+	if ([self.pending.off isEqualToSet:now]) self.pending.off = nil;
+	_disabled = self.pending.off ?: now;
+	self.navigationItem.rightBarButtonItem.enabled = self.pending.off || QTPTweaksWereChanged();
 	for (NSIndexPath *indexPath in self.tableView.indexPathsForVisibleRows) {
 		QTPSwitchCell *cell = (QTPSwitchCell *)[self.tableView cellForRowAtIndexPath:indexPath];
 		if (![cell isKindOfClass:QTPSwitchCell.class]) continue; // a row of the subclass itself
@@ -60,9 +98,42 @@ static NSString *const kCellIdentifier = @"switch";
 	});
 }
 
+- (void)runBulk:(void (^)(void (^)(NSString *)))change then:(void (^)(NSString *))then {
+	UIAlertController *wait = [UIAlertController alertControllerWithTitle:QTPText(@"Please Wait") message:@" " preferredStyle:UIAlertControllerStyleAlert];
+	[self presentViewController:wait animated:YES completion:^{
+		[self runChange:^(void (^ended)(NSString *)) {
+			UIApplication *app = UIApplication.sharedApplication;
+			UIBackgroundTaskIdentifier task = [app beginBackgroundTaskWithExpirationHandler:nil];
+			app.idleTimerDisabled = YES;
+			QTPTweaksProgress = ^(NSUInteger done, NSUInteger total) {
+				wait.message = [NSString stringWithFormat:@"%lu / %lu", (unsigned long)done, (unsigned long)total];
+			};
+			change(^(NSString *error) {
+				QTPTweaksProgress = nil;
+				app.idleTimerDisabled = NO;
+				[app endBackgroundTask:task];
+				[wait dismissViewControllerAnimated:YES completion:^{
+					ended(error);
+					[self.tableView reloadData];
+					if (then) then(error);
+				}];
+			});
+		}];
+	}];
+}
+
 - (void)setLibraries:(NSArray<NSString *> *)libraries ofTweak:(QTPTweak *)tweak enabled:(BOOL)enabled {
+	// Only the switches move until Apply.
 	void (^change)(void) = ^{
-		[self runChange:^(void (^ended)(NSString *)) { QTPSetLibrariesEnabled(tweak, libraries, enabled, ended); }];
+		NSMutableSet<NSString *> *off = [self.disabled mutableCopy];
+		for (NSString *library in libraries) {
+			if (enabled) {
+				[off removeObject:library];
+			} else {
+				[off addObject:library];
+			}
+		}
+		[self setPendingOff:off];
 	};
 	if (enabled || !tweak.dependents.count) {
 		change();

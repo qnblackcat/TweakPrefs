@@ -1,8 +1,10 @@
 #import "QTPTweaksViewController.h"
 #import "QTPCommon.h"
+#import "QTPHunt.h"
 #import "QTPListOptions.h"
 #import "QTPNoteHeader.h"
 #import "QTPText.h"
+#import "QTPToolPrompt.h"
 #import "QTPViewOptionsCell.h"
 
 #pragma mark - The libraries of one tweak
@@ -14,9 +16,10 @@
 	QTPTweak *_tweak;
 }
 
-- (instancetype)initWithTweak:(QTPTweak *)tweak {
+- (instancetype)initWithTweak:(QTPTweak *)tweak pending:(QTPPendingChanges *)pending {
 	if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {
 		_tweak = tweak;
+		self.pending = pending;
 		self.title = tweak.package.name;
 	}
 	return self;
@@ -62,7 +65,7 @@ static NSString *const kOptionCellIdentifier = @"option";
 	NSArray<NSString *> *_letters; // of the sections after the first, nil when not split
 	UISearchBar *_searchBar;
 	UILabel *_status;
-	UIButton *_enableAllButton;
+	UIButton *_menuButton;
 }
 
 - (instancetype)init {
@@ -85,6 +88,9 @@ static NSString *const kOptionCellIdentifier = @"option";
 		dispatch_async(dispatch_get_main_queue(), ^{
 			self.tableView.backgroundView = nil;
 			self->_tweaks = tweaks;
+			NSMutableDictionary<NSString *, NSArray<NSString *> *> *libraries = [NSMutableDictionary dictionary];
+			for (QTPTweak *tweak in tweaks) libraries[tweak.package.identifier] = tweak.libraries;
+			self.pending.tweaks = libraries;
 			[self showList];
 		});
 	});
@@ -143,9 +149,161 @@ static NSString *const kOptionCellIdentifier = @"option";
 	return count;
 }
 
-- (void)enableAll {
-	[self runChange:^(void (^ended)(NSString *)) { QTPEnableAllTweaks(ended); }];
+#pragma mark - All at once, and finding a broken one
+
+// The libraries that are on, of the tweaks that can be turned off.
+- (NSDictionary<NSString *, NSArray<NSString *> *> *)librariesThatAreOn {
+	NSMutableDictionary<NSString *, NSArray<NSString *> *> *tweaks = [NSMutableDictionary dictionary];
+	for (QTPTweak *tweak in _tweaks) {
+		if (tweak.locked) continue;
+		NSMutableArray<NSString *> *libraries = [tweak.libraries mutableCopy];
+		[libraries removeObjectsInArray:self.disabled.allObjects];
+		if (libraries.count) tweaks[tweak.package.identifier] = libraries;
+	}
+	return tweaks;
 }
+
+- (void)askToRespring {
+	QTPAskToRunTool(QTPToolRespring, self, nil, nil);
+}
+
+- (void)ask:(NSString *)title message:(NSString *)message yes:(NSString *)yes handler:(void (^)(void))handler {
+	UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+	[alert addAction:[UIAlertAction actionWithTitle:QTPText(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+	[alert addAction:[UIAlertAction actionWithTitle:yes style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) { handler(); }]];
+	[self presentViewController:alert animated:YES completion:nil];
+}
+
+// Both only move the switches. Apply does the rest.
+- (void)enableAll {
+	[self setPendingOff:[NSSet set]];
+}
+
+- (void)disableAll {
+	NSMutableSet<NSString *> *off = [self.disabled mutableCopy];
+	for (NSArray<NSString *> *libraries in [self librariesThatAreOn].allValues) [off addObjectsFromArray:libraries];
+	[self setPendingOff:off];
+}
+
+- (void)askToStartHunt {
+	NSDictionary<NSString *, NSArray<NSString *> *> *tweaks = [self librariesThatAreOn];
+	NSString *message = QTPText(@"Half of the tweaks are turned off. After the respring, try what was broken, then tap Answer. This repeats until the tweak is found.\n\nOpening TweakPrefs takes you straight back here.");
+	[self ask:QTPText(@"Find a Broken Tweak") message:message yes:QTPText(@"Start") handler:^{
+		[self runBulk:^(void (^done)(NSString *)) { QTPHuntStart(tweaks, done); } then:^(NSString *error) {
+			if (!error) [self askToRespring];
+		}];
+	}];
+}
+
+- (void)answerStillBroken:(BOOL)stillBroken {
+	__block BOOL isOver = NO;
+	__block NSString *culprit = nil;
+	[self runBulk:^(void (^done)(NSString *)) {
+		QTPHuntAnswer(stillBroken, ^(BOOL over, NSString *found, NSString *error) {
+			isOver = over;
+			culprit = found;
+			done(error);
+		});
+	} then:^(NSString *error) {
+		if (error) return;
+		if (isOver) {
+			[self showResult:culprit];
+		} else {
+			[self askToRespring];
+		}
+	}];
+}
+
+- (void)askToPickCulprit:(QTPTweak *)tweak {
+	NSString *identifier = tweak.package.identifier;
+	UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:QTPText(@"Turn Off %@?"), tweak.package.name]
+	                                                               message:nil
+	                                                        preferredStyle:UIAlertControllerStyleAlert];
+	[alert addAction:[UIAlertAction actionWithTitle:QTPText(@"No") style:UIAlertActionStyleCancel handler:nil]];
+	[alert addAction:[UIAlertAction actionWithTitle:QTPText(@"Yes (Respring)") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+		[self runBulk:^(void (^done)(NSString *)) { QTPHuntPick(identifier, done); } then:^(NSString *error) {
+			if (error) return;
+			QTPRunTool(QTPToolRespring, ^(NSString *failure) {
+				if (failure) QTPShowMessage(@"Respring", failure, self);
+			});
+		}];
+	}]];
+	[self presentViewController:alert animated:YES completion:nil];
+}
+
+// The suspects, by name.
+- (UIMenu *)suspectsMenu {
+	__weak QTPTweaksViewController *page = self;
+	NSSet<NSString *> *suspects = [NSSet setWithArray:QTPHuntSuspects()];
+	NSMutableArray<UIMenuElement *> *choices = [NSMutableArray array];
+	for (QTPTweak *tweak in _tweaks) {
+		NSString *identifier = tweak.package.identifier;
+		if (![suspects containsObject:identifier]) continue;
+		[choices addObject:[UIAction actionWithTitle:tweak.package.name image:nil identifier:nil handler:^(UIAction *action) {
+			[page askToPickCulprit:tweak];
+		}]];
+	}
+	return [UIMenu menuWithTitle:QTPText(@"I Know the Culprit") image:[UIImage systemImageNamed:@"hand.point.up.left"]
+	                  identifier:nil options:0 children:choices];
+}
+
+- (void)stopHunt {
+	[self runBulk:^(void (^done)(NSString *)) { QTPHuntStop(done); } then:^(NSString *error) {
+		if (!error) [self askToRespring];
+	}];
+}
+
+- (void)showResult:(NSString *)identifier {
+	QTPTweak *culprit = nil;
+	for (QTPTweak *tweak in _tweaks) {
+		if ([tweak.package.identifier isEqualToString:identifier]) culprit = tweak;
+	}
+	if (!culprit) {
+		QTPShowMessage(QTPText(@"No Tweak Found"), QTPText(@"It stayed broken with the tweaks off, so none of them seems to be the cause. All are on again."), self);
+		return;
+	}
+	NSDictionary *tweaks = @{identifier: culprit.libraries};
+	NSSet *off = [NSSet setWithArray:culprit.libraries];
+	UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:QTPText(@"It is %@"), culprit.package.name]
+	                                                               message:QTPText(@"All tweaks are on again. Turn this one off?")
+	                                                        preferredStyle:UIAlertControllerStyleAlert];
+	[alert addAction:[UIAlertAction actionWithTitle:QTPText(@"Keep On") style:UIAlertActionStyleCancel handler:^(UIAlertAction *action) {
+		QTPAskToRunTool(QTPToolRespring, self, nil, nil);
+	}]];
+	[alert addAction:[UIAlertAction actionWithTitle:QTPText(@"Turn Off") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+		[self runBulk:^(void (^done)(NSString *)) { QTPSetTweaksEnabled(tweaks, off, done); } then:^(NSString *error) {
+			if (!error) [self askToRespring];
+		}];
+	}]];
+	[self presentViewController:alert animated:YES completion:nil];
+}
+
+- (UIMenu *)headerMenu {
+	__weak QTPTweaksViewController *page = self;
+	UIAction *(^item)(NSString *, NSString *, void (^)(void)) = ^(NSString *title, NSString *symbol, void (^handler)(void)) {
+		return [UIAction actionWithTitle:title image:[UIImage systemImageNamed:symbol] identifier:nil handler:^(UIAction *action) { handler(); }];
+	};
+	if (QTPHuntIsOn()) {
+		return [UIMenu menuWithTitle:QTPText(@"Is it still broken?") children:@[
+			item(QTPText(@"Still Broken"), @"xmark.circle", ^{ [page answerStillBroken:YES]; }),
+			item(QTPText(@"Fixed"), @"checkmark.circle", ^{ [page answerStillBroken:NO]; }),
+			[self suspectsMenu],
+			item(QTPText(@"Stop Searching"), @"stop.circle", ^{ [page stopHunt]; }),
+		]];
+	}
+	BOOL anyOn = [self librariesThatAreOn].count > 0;
+	UIAction *off = item(QTPText(@"Turn All Off"), @"poweroff", ^{ [page disableAll]; });
+	UIAction *on = item(QTPText(@"Turn All On"), @"power", ^{ [page enableAll]; });
+	UIAction *find = item(QTPText(@"Find a Broken Tweak"), @"ladybug", ^{ [page askToStartHunt]; });
+	if (!anyOn) off.attributes = find.attributes = UIMenuElementAttributesDisabled;
+	// It works with what is on, not with what only looks so.
+	if (self.pending.off) find.attributes = UIMenuElementAttributesDisabled;
+	// Also there for one whose package is gone, which is not in the list.
+	if (!self.disabled.count) on.attributes = UIMenuElementAttributesDisabled;
+	return [UIMenu menuWithTitle:@"" children:@[off, on, find]];
+}
+
+#pragma mark - Table
 
 - (void)refresh {
 	[super refresh];
@@ -156,8 +314,8 @@ static NSString *const kOptionCellIdentifier = @"option";
 	NSUInteger off = 0;
 	for (QTPTweak *tweak in _tweaks) off += [self countOfDisabledIn:tweak] > 0;
 	_status.text = [NSString stringWithFormat:QTPText(@"%lu turned off"), (unsigned long)off];
-	// Also there for one whose package is gone, which is not in the list.
-	_enableAllButton.hidden = !self.disabled.count;
+	[_menuButton setTitle:QTPHuntIsOn() ? QTPText(@"Answer") : QTPText(@"Quick Actions") forState:UIControlStateNormal];
+	_menuButton.menu = [self headerMenu];
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
@@ -179,8 +337,14 @@ static NSString *const kOptionCellIdentifier = @"option";
 
 - (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
 	if (section != _showsOptions) return nil;
-	_enableAllButton = QTPNoteButton(QTPText(@"Turn All On"), self, @selector(enableAll));
-	QTPNoteHeaderView *header = QTPNoteHeader(tableView, nil, @"", _enableAllButton);
+	_menuButton = QTPNoteButton(@"", nil, NULL);
+	_menuButton.showsMenuAsPrimaryAction = YES;
+	NSString *note = nil;
+	if (QTPHuntIsOn()) {
+		note = [NSString stringWithFormat:QTPText(@"🔍 Looking for the broken tweak.\n🎯 Suspects left: %lu, turned off now: %lu.\n👉 Respring, try what was broken, then tap Answer."),
+		        (unsigned long)QTPHuntCountOfSuspects(), (unsigned long)QTPHuntCountOfOff()];
+	}
+	QTPNoteHeaderView *header = QTPNoteHeader(tableView, note, @"", _menuButton);
 	_status = header.statusLabel;
 	[self updateStatus];
 	return header;
@@ -203,7 +367,12 @@ static NSString *const kOptionCellIdentifier = @"option";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-	if (![self isOptionSection:indexPath.section]) return [super tableView:tableView cellForRowAtIndexPath:indexPath];
+	if (![self isOptionSection:indexPath.section]) {
+		UITableViewCell *row = [super tableView:tableView cellForRowAtIndexPath:indexPath];
+		// Changing one by hand would spoil the search for the broken one.
+		if (QTPHuntIsOn()) ((UISwitch *)row.accessoryView).enabled = NO;
+		return row;
+	}
 	QTPViewOptionsCell *cell = [tableView dequeueReusableCellWithIdentifier:kOptionCellIdentifier forIndexPath:indexPath];
 	__weak QTPTweaksViewController *page = self;
 	[cell showOptionsOfList:QTPListInstalled modeChanged:^{ [page modeChanged]; } indexChanged:^{ [page.tableView reloadSectionIndexTitles]; }];
@@ -236,7 +405,7 @@ static NSString *const kOptionCellIdentifier = @"option";
 
 - (BOOL)opensRowAtIndexPath:(NSIndexPath *)indexPath {
 	QTPTweak *tweak = [self tweakAtIndexPath:indexPath];
-	return tweak.libraries.count > 1 && !tweak.locked;
+	return tweak.libraries.count > 1 && !tweak.locked && !QTPHuntIsOn();
 }
 
 - (NSIndexPath *)tableView:(UITableView *)tableView willSelectRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -244,7 +413,7 @@ static NSString *const kOptionCellIdentifier = @"option";
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-	QTPPushPage([[QTPTweakLibrariesViewController alloc] initWithTweak:[self tweakAtIndexPath:indexPath]], self);
+	QTPPushPage([[QTPTweakLibrariesViewController alloc] initWithTweak:[self tweakAtIndexPath:indexPath] pending:self.pending], self);
 }
 
 @end
