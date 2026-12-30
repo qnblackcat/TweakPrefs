@@ -1,6 +1,6 @@
 Package: com.qn.tweakprefs
 Name: TweakPrefs
-Version: 1.0.1
+Version: 1.1.0
 Architecture: iphoneos-arm64
 Description: A dedicated app for your tweaks' settings, right on the Home Screen. No need to go through the Settings app.
 Maintainer: Qn <qnblackcat@gmail.com>
