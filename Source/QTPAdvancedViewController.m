@@ -62,9 +62,9 @@ typedef NS_ENUM(NSInteger, Section) {
 	if (section == SectionBackup) return QTPText(@"Back Up & Restore tweak's settings.");
 	if (section == SectionAbout) return nil;
 	return QTPCanHideFromSettings()
-		? QTPText(@"Turn this off to disable PreferenceLoader, so tweaks won't show in the Settings app anymore.")
+		? QTPText(@"Turn this off to prevent tweaks from showing in the Settings app.")
 		: QTPText(@"The installed PreferenceLoader always shows tweaks in the Settings app. "
-		           "Update it to be able to turn this off.");
+		           "Use my fork of PreferenceLoader to be able to turn this off.");
 }
 
 - (BOOL)isLink:(NSIndexPath *)indexPath {
