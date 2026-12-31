@@ -82,7 +82,13 @@ static NSString *PageButtonTitle(QTPPageButton button) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-	if (section == SectionIcon || section == SectionTheme || section == SectionPageButton) return nil;
+	if (section == SectionIcon || section == SectionTheme) return nil;
+	if (section == SectionPageButton) {
+		// Nothing else shows that the button can be held.
+		if (QTPChosenPageButton() == QTPPageButtonNone) return nil;
+		return QTPChosenPageButton() == QTPPageButtonHome ? QTPText(@"Touch and hold the button to respring.")
+		                                                  : QTPText(@"Touch and hold the button to go Home.");
+	}
 	if (section == SectionPages) return QTPText(@"The footnote is the small text at the end of the Home and Tools pages.");
 	// Why the switch is dimmed.
 	if (QTPShowsInSettings()) return QTPText(@"While tweaks show in Settings, their Spotlight results come from there.");

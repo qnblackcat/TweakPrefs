@@ -667,16 +667,30 @@ static UIColor *QTPPinnedRowColor(void) {
 	BOOL home = chosen == QTPPageButtonHome;
 	SEL action = home ? @selector(homeTapped) : @selector(respringTapped);
 	if (ours && shown.action == action) return;
-	UIBarButtonItem *button = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:home ? @"house" : QTPToolSymbol(QTPToolRespring)]
-	                                                           style:UIBarButtonItemStylePlain
-	                                                          target:self
-	                                                          action:action];
-	button.accessibilityLabel = home ? QTPText(@"Home") : QTPToolTitle(QTPToolRespring);
+	// A button of its own, since a bar button item cannot tell a tap from a hold.
+	UIButton *view = [UIButton buttonWithType:UIButtonTypeSystem];
+	[view setImage:[UIImage systemImageNamed:home ? @"house" : QTPToolSymbol(QTPToolRespring)] forState:UIControlStateNormal];
+	[view addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+	[view addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(pageButtonHeld:)]];
+	view.accessibilityLabel = home ? QTPText(@"Home") : QTPToolTitle(QTPToolRespring);
+	[view.widthAnchor constraintGreaterThanOrEqualToConstant:36].active = YES;
+	UIBarButtonItem *button = [[UIBarButtonItem alloc] initWithCustomView:view];
+	// Not used by a custom view, but tells above whether the button is ours and which it is.
+	button.target = self;
+	button.action = action;
 	page.navigationItem.rightBarButtonItem = button;
 }
 
 - (void)updatePageButtons {
 	for (UIViewController *page in self.navigationController.viewControllers) [self addPageButtonTo:page];
+}
+
+// Holding the button does what the other choice of it would. A respring still asks first.
+- (void)pageButtonHeld:(UILongPressGestureRecognizer *)hold {
+	if (hold.state != UIGestureRecognizerStateBegan) return;
+	[[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+	if (QTPChosenPageButton() == QTPPageButtonHome) [self respringTapped];
+	else [self homeTapped];
 }
 
 - (void)homeTapped {
