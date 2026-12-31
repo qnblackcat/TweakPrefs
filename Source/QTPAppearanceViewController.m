@@ -177,7 +177,7 @@ static NSString *PageButtonTitle(QTPPageButton button) {
 		toggle.on = QTPShowsSearchBar();
 		action = @selector(showsSearchBarChanged:);
 	} else if (row == PageRowSearchSettings) {
-		content.text = QTPText(@"Search Inside Tweak's Settings");
+		content.text = QTPText(@"Search Tweak's Settings");
 		symbol = @"text.magnifyingglass";
 		toggle.on = QTPSearchesSettings();
 		action = @selector(searchesSettingsChanged:);

@@ -18,8 +18,10 @@ A dedicated app for your tweaks' settings, right on the Home Screen. No need to 
 ## Features
 
 - **Home:** lists every tweak that has a settings page. Search, group by letter, or sort by name or install date.
+- **Search inside settings:** find a single switch or option across your tweaks, and jump to it.
 - **Touch and hold a tweak:** pin, hide, see package info (and copy its bundle ID), export as `.deb`, back up or reset its settings.
-- **Manage Tweaks:** turn tweaks off without removing them (needs `dpkg-divert`).
+- **Manage Tweaks:** turn tweaks off without removing them, one by one or all at once. Nothing changes until you tap Apply (needs `dpkg-divert`).
+- **Find a broken tweak:** turns off half of the suspects at a time until the culprit is found.
 - **Tools:** Respring, Safe Mode, UICache, Userspace Reboot, Reboot, Power Off.
 - **Back Up & Restore:** save tweak settings to a file and put them back later or on another device. Transferring tweak's settings between rootless and roothide jailbreak is supported.
 - **Export DEB:** turn installed packages back into `.deb` files.
