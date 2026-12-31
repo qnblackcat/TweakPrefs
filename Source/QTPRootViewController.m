@@ -30,6 +30,43 @@ static NSString *const kSettingCellIdentifier = @"setting";
 static NSString *const kPinnedHeader = @"Pinned";
 static NSString *const kSettingsHeader = @"Settings";
 
+// A bar of color on the leading edge of a pinned row. On the cell itself, since setting a content
+// configuration replaces the content view. The rounded corners of a section clip it.
+static void QTPShowPinnedBar(UITableViewCell *cell, BOOL shown) {
+	static const NSInteger tag = 0x70696e; // "pin"
+	UIView *bar = [cell viewWithTag:tag];
+	if (!bar && shown) {
+		bar = [[UIView alloc] init];
+		bar.tag = tag;
+		bar.backgroundColor = UIColor.systemBlueColor;
+		bar.translatesAutoresizingMaskIntoConstraints = NO;
+		[cell addSubview:bar];
+		[NSLayoutConstraint activateConstraints:@[
+			[bar.leadingAnchor constraintEqualToAnchor:cell.leadingAnchor],
+			[bar.topAnchor constraintEqualToAnchor:cell.topAnchor],
+			[bar.bottomAnchor constraintEqualToAnchor:cell.bottomAnchor],
+			[bar.widthAnchor constraintEqualToConstant:4],
+		]];
+	}
+	bar.hidden = !shown;
+}
+
+// Of the header of the pinned rows, darker than their bar. In dark mode a darker blue would be hard to read.
+static UIColor *QTPPinColor(void) {
+	return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+		if (traits.userInterfaceStyle == UIUserInterfaceStyleDark) return UIColor.systemBlueColor;
+		return [UIColor colorWithRed:0 green:0.33 blue:0.72 alpha:1];
+	}];
+}
+
+// Barely blue, so that pinned rows stay close to the others.
+static UIColor *QTPPinnedRowColor(void) {
+	return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+		if (traits.userInterfaceStyle == UIUserInterfaceStyleDark) return [UIColor colorWithRed:0.11 green:0.19 blue:0.3 alpha:1];
+		return [UIColor colorWithRed:0.922 green:0.957 blue:1 alpha:1];
+	}];
+}
+
 @implementation QTPRootViewController {
 	NSArray<QTPEntry *> *_entries;
 	NSDictionary<NSString *, NSDate *> *_dates; // when they were installed, nil until needed
@@ -325,7 +362,21 @@ static NSString *const kSettingsHeader = @"Settings";
 
 // Space between the search bar and the options. The table leaves out the height of a header with nothing in it.
 - (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
-	return [self isOptionSection:section] ? [[UIView alloc] init] : nil;
+	if ([self isOptionSection:section]) return [[UIView alloc] init];
+	if (![_headers[section - _showsOptions] isEqual:kPinnedHeader]) return nil;
+	// A view of its own, since a title can't have a symbol.
+	UITableViewHeaderFooterView *header = [[UITableViewHeaderFooterView alloc] initWithReuseIdentifier:nil];
+	UIListContentConfiguration *content = [UIListContentConfiguration groupedHeaderConfiguration];
+	content.text = QTPText(@"Pinned");
+	content.textProperties.color = QTPPinColor();
+	UIFontDescriptor *bold = [content.textProperties.font.fontDescriptor fontDescriptorWithSymbolicTraits:UIFontDescriptorTraitBold];
+	content.textProperties.font = [UIFont fontWithDescriptor:bold size:0];
+	content.image = [UIImage systemImageNamed:@"pin.fill"];
+	content.imageProperties.tintColor = QTPPinColor();
+	content.imageProperties.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithTextStyle:UIFontTextStyleFootnote];
+	content.imageToTextPadding = 6;
+	header.contentConfiguration = content;
+	return header;
 }
 
 - (NSArray<NSString *> *)sectionIndexTitlesForTableView:(UITableView *)tableView {
@@ -365,6 +416,10 @@ static NSString *const kSettingsHeader = @"Settings";
 	}
 	cell.contentConfiguration = content;
 	cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+	// Set for every row, since cells are reused.
+	BOOL pinned = [_headers[indexPath.section - _showsOptions] isEqual:kPinnedHeader];
+	QTPShowPinnedBar(cell, pinned);
+	cell.backgroundColor = pinned ? QTPPinnedRowColor() : UIColor.secondarySystemGroupedBackgroundColor;
 	return cell;
 }
 
