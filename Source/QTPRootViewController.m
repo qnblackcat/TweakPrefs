@@ -1,5 +1,6 @@
 #import "QTPRootViewController.h"
 #import "QTPText.h"
+#import "QTPAppIcon.h"
 #import "QTPBackup.h"
 #import "QTPBackupPrompt.h"
 #import "QTPCommon.h"
@@ -39,7 +40,6 @@ static void QTPShowPinnedBar(UITableViewCell *cell, BOOL shown) {
 	if (!bar && shown) {
 		bar = [[UIView alloc] init];
 		bar.tag = tag;
-		bar.backgroundColor = UIColor.systemBlueColor;
 		bar.translatesAutoresizingMaskIntoConstraints = NO;
 		[cell addSubview:bar];
 		[NSLayoutConstraint activateConstraints:@[
@@ -49,28 +49,38 @@ static void QTPShowPinnedBar(UITableViewCell *cell, BOOL shown) {
 			[bar.widthAnchor constraintEqualToConstant:4],
 		]];
 	}
+	// Every time, since the icon may have been changed.
+	bar.backgroundColor = QTPAppIconColor();
 	bar.hidden = !shown;
 }
 
-// Of the header of the pinned rows, darker than their bar. In dark mode a darker blue would be hard to read.
-static UIColor *QTPPinColor(void) {
+// The color of the app's icon, mixed with another one: `amount` of the icon's, the rest of `base`.
+static UIColor *QTPMixedIconColor(UIColor *lightBase, CGFloat lightAmount, UIColor *darkBase, CGFloat darkAmount) {
+	UIColor *icon = QTPAppIconColor();
 	return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
-		if (traits.userInterfaceStyle == UIUserInterfaceStyleDark) return UIColor.systemBlueColor;
-		return [UIColor colorWithRed:0 green:0.33 blue:0.72 alpha:1];
+		BOOL dark = traits.userInterfaceStyle == UIUserInterfaceStyleDark;
+		CGFloat amount = dark ? darkAmount : lightAmount;
+		CGFloat r, g, b, baseR, baseG, baseB, alpha;
+		[[icon resolvedColorWithTraitCollection:traits] getRed:&r green:&g blue:&b alpha:&alpha];
+		[(dark ? darkBase : lightBase) getRed:&baseR green:&baseG blue:&baseB alpha:&alpha];
+		return [UIColor colorWithRed:baseR + (r - baseR) * amount green:baseG + (g - baseG) * amount blue:baseB + (b - baseB) * amount alpha:1];
 	}];
 }
 
-// Barely blue, so that pinned rows stay close to the others.
+// Of the header of the pinned rows, darker than their bar. In dark mode a darker color would be hard to read.
+static UIColor *QTPPinColor(void) {
+	return QTPMixedIconColor(UIColor.blackColor, 0.8, UIColor.blackColor, 1);
+}
+
+// Barely colored, so that pinned rows stay close to the others.
 static UIColor *QTPPinnedRowColor(void) {
-	return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
-		if (traits.userInterfaceStyle == UIUserInterfaceStyleDark) return [UIColor colorWithRed:0.11 green:0.19 blue:0.3 alpha:1];
-		return [UIColor colorWithRed:0.922 green:0.957 blue:1 alpha:1];
-	}];
+	// The dark one is the color of the other rows.
+	return QTPMixedIconColor(UIColor.whiteColor, 0.09, [UIColor colorWithRed:0.11 green:0.11 blue:0.118 alpha:1], 0.2);
 }
 
 // The line between two pinned rows. The usual one is hard to see on their color.
 static UIColor *QTPPinnedSeparatorColor(void) {
-	return [UIColor.systemBlueColor colorWithAlphaComponent:0.45];
+	return [QTPAppIconColor() colorWithAlphaComponent:0.30];
 }
 
 // Private: the color of one cell's line. The table view has only one for all of them.
@@ -80,6 +90,7 @@ static UIColor *QTPPinnedSeparatorColor(void) {
 
 @implementation QTPRootViewController {
 	NSArray<QTPEntry *> *_entries;
+	NSString *_icon; // the app's, as last shown
 	NSDictionary<NSString *, NSDate *> *_dates; // when they were installed, nil until needed
 	BOOL _showsOptions; // whether there is a section with the row of the view options above these
 	// What is on screen. Never without a section, since the footer of an empty one says why.
@@ -128,6 +139,10 @@ static UIColor *QTPPinnedSeparatorColor(void) {
 	[super viewWillAppear:animated];
 	[_header updateLogoInTable:self.tableView];
 	[self updateDisabledEntries];
+	// Changed in the Advanced tab. Pinned rows take its color.
+	NSString *icon = QTPCurrentAppIcon();
+	if (_icon && ![_icon isEqualToString:icon]) [self.tableView reloadData];
+	_icon = icon;
 	// Changed in the Advanced tab.
 	if (_header.showsSearchBar != QTPShowsSearchBar()) {
 		[self endSearch];
@@ -420,8 +435,8 @@ static UIColor *QTPPinnedSeparatorColor(void) {
 	BOOL pinned = [_headers[indexPath.section - _showsOptions] isEqual:kPinnedHeader];
 	// Cells of their own, since an inset set on a cell cannot be taken back to the automatic one.
 	UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:pinned ? kPinnedCellIdentifier : kCellIdentifier forIndexPath:indexPath];
-	// The line between pinned rows starts at the leading edge.
-	if (pinned) cell.separatorInset = UIEdgeInsetsZero;
+	// The line between pinned rows stops short of both edges.
+	if (pinned) cell.separatorInset = UIEdgeInsetsMake(0, 16, 0, 16);
 	QTPEntry *entry = [self entryAtIndexPath:indexPath];
 	UIListContentConfiguration *content = entry.listContent;
 	NSNumber *disabled = _disabledEntries[entry.identifier];
