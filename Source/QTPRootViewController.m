@@ -25,6 +25,7 @@
 @end
 
 static NSString *const kCellIdentifier = @"entry";
+static NSString *const kPinnedCellIdentifier = @"pinned";
 static NSString *const kOptionCellIdentifier = @"option";
 static NSString *const kSettingCellIdentifier = @"setting";
 static NSString *const kPinnedHeader = @"Pinned";
@@ -67,6 +68,16 @@ static UIColor *QTPPinnedRowColor(void) {
 	}];
 }
 
+// The line between two pinned rows. The usual one is hard to see on their color.
+static UIColor *QTPPinnedSeparatorColor(void) {
+	return [UIColor.systemBlueColor colorWithAlphaComponent:0.45];
+}
+
+// Private: the color of one cell's line. The table view has only one for all of them.
+@interface UITableViewCell (QTPSeparator)
+- (void)setSeparatorColor:(UIColor *)color;
+@end
+
 @implementation QTPRootViewController {
 	NSArray<QTPEntry *> *_entries;
 	NSDictionary<NSString *, NSDate *> *_dates; // when they were installed, nil until needed
@@ -94,6 +105,7 @@ static UIColor *QTPPinnedRowColor(void) {
 	NSString *name = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleDisplayName"];
 	self.navigationItem.backButtonTitle = name;
 	[self.tableView registerClass:UITableViewCell.class forCellReuseIdentifier:kCellIdentifier];
+	[self.tableView registerClass:UITableViewCell.class forCellReuseIdentifier:kPinnedCellIdentifier];
 	[self.tableView registerClass:UITableViewCell.class forCellReuseIdentifier:kSettingCellIdentifier];
 	[self.tableView registerClass:QTPViewOptionsCell.class forCellReuseIdentifier:kOptionCellIdentifier];
 
@@ -405,7 +417,11 @@ static UIColor *QTPPinnedRowColor(void) {
 	}
 	QTPSetting *setting = [self settingAtIndexPath:indexPath];
 	if (setting) return [self cellForSetting:setting atIndexPath:indexPath];
-	UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:kCellIdentifier forIndexPath:indexPath];
+	BOOL pinned = [_headers[indexPath.section - _showsOptions] isEqual:kPinnedHeader];
+	// Cells of their own, since an inset set on a cell cannot be taken back to the automatic one.
+	UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:pinned ? kPinnedCellIdentifier : kCellIdentifier forIndexPath:indexPath];
+	// The line between pinned rows starts at the leading edge.
+	if (pinned) cell.separatorInset = UIEdgeInsetsZero;
 	QTPEntry *entry = [self entryAtIndexPath:indexPath];
 	UIListContentConfiguration *content = entry.listContent;
 	NSNumber *disabled = _disabledEntries[entry.identifier];
@@ -417,10 +433,16 @@ static UIColor *QTPPinnedRowColor(void) {
 	cell.contentConfiguration = content;
 	cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
 	// Set for every row, since cells are reused.
-	BOOL pinned = [_headers[indexPath.section - _showsOptions] isEqual:kPinnedHeader];
 	QTPShowPinnedBar(cell, pinned);
 	cell.backgroundColor = pinned ? QTPPinnedRowColor() : UIColor.secondarySystemGroupedBackgroundColor;
 	return cell;
+}
+
+// Here rather than with the rest of the cell, since the table view sets its own color after that.
+- (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
+	if (![cell respondsToSelector:@selector(setSeparatorColor:)]) return;
+	BOOL pinned = ![self isOptionSection:indexPath.section] && [_headers[indexPath.section - _showsOptions] isEqual:kPinnedHeader];
+	[cell setSeparatorColor:pinned ? QTPPinnedSeparatorColor() : tableView.separatorColor];
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {

@@ -17,4 +17,18 @@
 	return nil;
 }
 
+// Sent by a PSSetupController, a page a tweak opens over its own, as it is closed. Which pair
+// depends on how it was presented.
+- (void)willDismissFormSheetView {
+}
+
+- (void)didDismissFormSheetView {
+}
+
+- (void)willDismissPopupView {
+}
+
+- (void)didDismissPopupView {
+}
+
 @end
