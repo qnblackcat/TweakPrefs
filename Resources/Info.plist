@@ -33,13 +33,6 @@
 					<string>Green60x60</string>
 				</array>
 			</dict>
-			<key>Navy</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array>
-					<string>Navy60x60</string>
-				</array>
-			</dict>
 			<key>Orange</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
@@ -59,6 +52,104 @@
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>Teal60x60</string>
+				</array>
+			</dict>
+			<key>Red</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>Red60x60</string>
+				</array>
+			</dict>
+			<key>Gold</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>Gold60x60</string>
+				</array>
+			</dict>
+			<key>Sky</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>Sky60x60</string>
+				</array>
+			</dict>
+			<key>Coffee</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>Coffee60x60</string>
+				</array>
+			</dict>
+			<key>Wrench</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>Wrench60x60</string>
+				</array>
+			</dict>
+			<key>WrenchTeal</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchTeal60x60</string>
+				</array>
+			</dict>
+			<key>WrenchGraphite</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchGraphite60x60</string>
+				</array>
+			</dict>
+			<key>WrenchGreen</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchGreen60x60</string>
+				</array>
+			</dict>
+			<key>WrenchOrange</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchOrange60x60</string>
+				</array>
+			</dict>
+			<key>WrenchPink</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchPink60x60</string>
+				</array>
+			</dict>
+			<key>WrenchRed</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchRed60x60</string>
+				</array>
+			</dict>
+			<key>WrenchGold</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchGold60x60</string>
+				</array>
+			</dict>
+			<key>WrenchSky</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchSky60x60</string>
+				</array>
+			</dict>
+			<key>WrenchCoffee</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchCoffee60x60</string>
 				</array>
 			</dict>
 		</dict>
@@ -101,15 +192,6 @@
 					<string>Green83.5x83.5</string>
 				</array>
 			</dict>
-			<key>Navy</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array>
-					<string>Navy60x60</string>
-					<string>Navy76x76</string>
-					<string>Navy83.5x83.5</string>
-				</array>
-			</dict>
 			<key>Orange</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
@@ -135,6 +217,132 @@
 					<string>Teal60x60</string>
 					<string>Teal76x76</string>
 					<string>Teal83.5x83.5</string>
+				</array>
+			</dict>
+			<key>Red</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>Red60x60</string>
+					<string>Red76x76</string>
+					<string>Red83.5x83.5</string>
+				</array>
+			</dict>
+			<key>Gold</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>Gold60x60</string>
+					<string>Gold76x76</string>
+					<string>Gold83.5x83.5</string>
+				</array>
+			</dict>
+			<key>Sky</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>Sky60x60</string>
+					<string>Sky76x76</string>
+					<string>Sky83.5x83.5</string>
+				</array>
+			</dict>
+			<key>Coffee</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>Coffee60x60</string>
+					<string>Coffee76x76</string>
+					<string>Coffee83.5x83.5</string>
+				</array>
+			</dict>
+			<key>Wrench</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>Wrench60x60</string>
+					<string>Wrench76x76</string>
+					<string>Wrench83.5x83.5</string>
+				</array>
+			</dict>
+			<key>WrenchTeal</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchTeal60x60</string>
+					<string>WrenchTeal76x76</string>
+					<string>WrenchTeal83.5x83.5</string>
+				</array>
+			</dict>
+			<key>WrenchGraphite</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchGraphite60x60</string>
+					<string>WrenchGraphite76x76</string>
+					<string>WrenchGraphite83.5x83.5</string>
+				</array>
+			</dict>
+			<key>WrenchGreen</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchGreen60x60</string>
+					<string>WrenchGreen76x76</string>
+					<string>WrenchGreen83.5x83.5</string>
+				</array>
+			</dict>
+			<key>WrenchOrange</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchOrange60x60</string>
+					<string>WrenchOrange76x76</string>
+					<string>WrenchOrange83.5x83.5</string>
+				</array>
+			</dict>
+			<key>WrenchPink</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchPink60x60</string>
+					<string>WrenchPink76x76</string>
+					<string>WrenchPink83.5x83.5</string>
+				</array>
+			</dict>
+			<key>WrenchRed</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchRed60x60</string>
+					<string>WrenchRed76x76</string>
+					<string>WrenchRed83.5x83.5</string>
+				</array>
+			</dict>
+			<key>WrenchGold</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchGold60x60</string>
+					<string>WrenchGold76x76</string>
+					<string>WrenchGold83.5x83.5</string>
+				</array>
+			</dict>
+			<key>WrenchSky</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchSky60x60</string>
+					<string>WrenchSky76x76</string>
+					<string>WrenchSky83.5x83.5</string>
+				</array>
+			</dict>
+			<key>WrenchCoffee</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WrenchCoffee60x60</string>
+					<string>WrenchCoffee76x76</string>
+					<string>WrenchCoffee83.5x83.5</string>
 				</array>
 			</dict>
 		</dict>

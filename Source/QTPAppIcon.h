@@ -1,9 +1,12 @@
 #import <UIKit/UIKit.h>
 
-// The icons the user can choose from, as named in Info.plist. The first one is the app's own.
-NSArray<NSString *> *QTPAppIcons(void);
+// The icons the user can choose from, as named in Info.plist, one group per design. The first one is the
+// app's own.
+NSArray<NSArray<NSString *> *> *QTPAppIconGroups(void);
+NSString *QTPAppIconGroupTitle(NSInteger group);
 NSString *QTPCurrentAppIcon(void);
 
+// The color's name, which the designs share.
 NSString *QTPAppIconTitle(NSString *icon);
 UIImage *QTPAppIconImage(NSString *icon);
 

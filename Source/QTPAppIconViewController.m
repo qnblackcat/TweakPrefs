@@ -20,13 +20,21 @@ static NSString *const kCellIdentifier = @"icon";
 	[self.tableView registerClass:UITableViewCell.class forCellReuseIdentifier:kCellIdentifier];
 }
 
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
+	return QTPAppIconGroups().count;
+}
+
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-	return QTPAppIcons().count;
+	return QTPAppIconGroups()[section].count;
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+	return QTPAppIconGroupTitle(section);
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
 	UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:kCellIdentifier forIndexPath:indexPath];
-	NSString *icon = QTPAppIcons()[indexPath.row];
+	NSString *icon = QTPAppIconGroups()[indexPath.section][indexPath.row];
 	UIListContentConfiguration *content = [UIListContentConfiguration cellConfiguration];
 	content.text = QTPAppIconTitle(icon);
 	content.image = QTPAppIconImage(icon);
@@ -41,7 +49,7 @@ static NSString *const kCellIdentifier = @"icon";
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
 	[tableView deselectRowAtIndexPath:indexPath animated:YES];
-	NSString *icon = QTPAppIcons()[indexPath.row];
+	NSString *icon = QTPAppIconGroups()[indexPath.section][indexPath.row];
 	if ([icon isEqualToString:QTPCurrentAppIcon()]) return;
 	QTPSetAppIcon(icon, ^(NSError *error) {
 		QTPLog(@"[icon] %@: %@", icon, error ?: @"done");
