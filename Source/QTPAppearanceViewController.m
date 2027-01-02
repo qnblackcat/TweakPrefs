@@ -31,12 +31,6 @@ static PageRow PageRowAt(NSInteger row) {
 	return !QTPShowsSearchBar() && row >= PageRowSearchSettings ? row + 1 : row;
 }
 
-// Only iPhones from iOS 26 on can shrink the tab bar.
-static BOOL CanMinimizeTabBar(void) {
-	if (@available(iOS 26, *)) return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
-	return NO;
-}
-
 static NSString *ThemeTitle(UIUserInterfaceStyle style) {
 	switch (style) {
 		case UIUserInterfaceStyleUnspecified: return QTPText(@"System");
@@ -84,7 +78,7 @@ static NSString *PageButtonTitle(QTPPageButton button) {
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
 	if (section != SectionPages) return 1;
-	return (QTPShowsSearchBar() ? 5 : 4) + CanMinimizeTabBar();
+	return (QTPShowsSearchBar() ? 5 : 4) + [(QTPTabBarController *)self.tabBarController canMinimize];
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {

@@ -26,7 +26,7 @@ void QTPSetShowsLogo(BOOL shows);
 BOOL QTPShowsTabLabels(void);
 void QTPSetShowsTabLabels(BOOL shows);
 
-// Whether the tab bar shrinks while a page is scrolled, on iOS 26 and later. Off unless turned on.
+// Whether the tab bar shrinks while a page is scrolled, on iPhone. Off unless turned on.
 BOOL QTPMinimizesTabBar(void);
 void QTPSetMinimizesTabBar(BOOL minimizes);
 

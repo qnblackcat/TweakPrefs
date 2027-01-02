@@ -10,4 +10,10 @@
 // To be called when QTPMinimizesTabBar has changed.
 - (void)updateMinimizing;
 
+// Whether the bar here can shrink: an iPhone from iOS 26 on, or one with the capsule.
+- (BOOL)canMinimize;
+
+// Brings a shrunk capsule back, as when another page comes up. Does nothing from iOS 26 on.
+- (void)expandCapsule;
+
 @end
