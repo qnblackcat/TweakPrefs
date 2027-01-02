@@ -34,34 +34,27 @@ static NSString *const kCellIdentifier = @"switch";
 	[self refresh];
 }
 
+// Saves what waits, then leaves it to the user whether to respring now.
 - (void)apply {
 	NSSet<NSString *> *off = self.pending.off;
 	if (!off) {
 		QTPAskToRunTool(QTPToolRespring, self, nil, nil);
 		return;
 	}
-	UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Respring?" message:nil preferredStyle:UIAlertControllerStyleAlert];
-	[alert addAction:[UIAlertAction actionWithTitle:QTPText(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-	[alert addAction:[UIAlertAction actionWithTitle:@"Respring" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
-		NSDictionary<NSString *, NSArray<NSString *> *> *tweaks = self.pending.tweaks;
-		[self runBulk:^(void (^done)(NSString *)) {
-			QTPSetTweaksEnabled(tweaks, off, ^(NSString *error) {
-				self.pending.off = nil;
-				// With nothing to be off, those of packages that are gone go on too.
-				if (!error && !off.count) {
-					QTPEnableAllTweaks(done);
-				} else {
-					done(error);
-				}
-			});
-		} then:^(NSString *error) {
-			if (error) return;
-			QTPRunTool(QTPToolRespring, ^(NSString *failure) {
-				if (failure) QTPShowMessage(@"Respring", failure, self);
-			});
-		}];
-	}]];
-	[self presentViewController:alert animated:YES completion:nil];
+	NSDictionary<NSString *, NSArray<NSString *> *> *tweaks = self.pending.tweaks;
+	[self runBulk:^(void (^done)(NSString *)) {
+		QTPSetTweaksEnabled(tweaks, off, ^(NSString *error) {
+			self.pending.off = nil;
+			// With nothing to be off, those of packages that are gone go on too.
+			if (!error && !off.count) {
+				QTPEnableAllTweaks(done);
+			} else {
+				done(error);
+			}
+		});
+	} then:^(NSString *error) {
+		if (!error) QTPAskToRunTool(QTPToolRespring, self, nil, nil);
+	}];
 }
 
 - (void)setPendingOff:(NSSet<NSString *> *)off {

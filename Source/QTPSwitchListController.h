@@ -7,7 +7,7 @@
 @property (nonatomic, copy) NSDictionary<NSString *, NSArray<NSString *> *> *tweaks; // every one there is
 @end
 
-// A list of switches for tweaks or their libraries, with a button to apply the changes by a respring.
+// A list of switches for tweaks or their libraries, with a button that saves the changes, for a respring to use.
 // After a change the rows on screen are updated as they are, since loading them again makes the list flash.
 @interface QTPSwitchListController : UITableViewController
 
