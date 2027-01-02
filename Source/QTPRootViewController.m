@@ -88,6 +88,58 @@ static UIColor *QTPPinnedSeparatorColor(void) {
 - (void)setSeparatorColor:(UIColor *)color;
 @end
 
+// Private: how far UIKit rounds the corners of a section.
+@interface UITableViewCell (QTPCorners)
+- (CGFloat)_roundedGroupCornerRadius;
+@end
+
+// A pinned row, which draws its part of the line around the pinned section.
+@interface QTPPinnedCell : UITableViewCell
+- (void)setFirst:(BOOL)first last:(BOOL)last;
+@end
+
+@implementation QTPPinnedCell {
+	UIView *_outline; // cuts off the sides of _border that other rows draw
+	UIView *_border;
+	BOOL _first, _last;
+}
+
+- (void)setFirst:(BOOL)first last:(BOOL)last {
+	_first = first;
+	_last = last;
+	[self setNeedsLayout];
+}
+
+- (void)layoutSubviews {
+	[super layoutSubviews];
+	if (!_outline) {
+		_outline = [[UIView alloc] init];
+		_outline.userInteractionEnabled = NO;
+		_outline.clipsToBounds = YES;
+		_border = [[UIView alloc] init];
+		_border.layer.borderWidth = 1;
+		_border.layer.cornerCurve = kCACornerCurveContinuous;
+		[_outline addSubview:_border];
+		[self addSubview:_outline];
+	}
+	[self bringSubviewToFront:_outline];
+	CGFloat radius = [self respondsToSelector:@selector(_roundedGroupCornerRadius)] ? [self _roundedGroupCornerRadius] : 10;
+	_outline.frame = self.bounds;
+	// Reaching past an edge that is shared with another row, where it is cut off.
+	CGFloat past = radius + 1, above = _first ? 0 : past, below = _last ? 0 : past;
+	_border.frame = CGRectMake(0, -above, self.bounds.size.width, self.bounds.size.height + above + below);
+	_border.layer.cornerRadius = radius;
+	// A layer's color does not follow light and dark mode by itself.
+	_border.layer.borderColor = [QTPPinnedSeparatorColor() resolvedColorWithTraitCollection:self.traitCollection].CGColor;
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+	[super traitCollectionDidChange:previous];
+	[self setNeedsLayout];
+}
+
+@end
+
 @implementation QTPRootViewController {
 	NSArray<QTPEntry *> *_entries;
 	NSString *_icon; // the app's, as last shown
@@ -116,7 +168,7 @@ static UIColor *QTPPinnedSeparatorColor(void) {
 	NSString *name = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleDisplayName"];
 	self.navigationItem.backButtonTitle = name;
 	[self.tableView registerClass:UITableViewCell.class forCellReuseIdentifier:kCellIdentifier];
-	[self.tableView registerClass:UITableViewCell.class forCellReuseIdentifier:kPinnedCellIdentifier];
+	[self.tableView registerClass:QTPPinnedCell.class forCellReuseIdentifier:kPinnedCellIdentifier];
 	[self.tableView registerClass:UITableViewCell.class forCellReuseIdentifier:kSettingCellIdentifier];
 	[self.tableView registerClass:QTPViewOptionsCell.class forCellReuseIdentifier:kOptionCellIdentifier];
 
@@ -436,7 +488,10 @@ static UIColor *QTPPinnedSeparatorColor(void) {
 	// Cells of their own, since an inset set on a cell cannot be taken back to the automatic one.
 	UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:pinned ? kPinnedCellIdentifier : kCellIdentifier forIndexPath:indexPath];
 	// The line between pinned rows stops short of both edges.
-	if (pinned) cell.separatorInset = UIEdgeInsetsMake(0, 16, 0, 16);
+	if (pinned) {
+		cell.separatorInset = UIEdgeInsetsMake(0, 16, 0, 16);
+		[(QTPPinnedCell *)cell setFirst:indexPath.row == 0 last:indexPath.row == [tableView numberOfRowsInSection:indexPath.section] - 1];
+	}
 	QTPEntry *entry = [self entryAtIndexPath:indexPath];
 	UIListContentConfiguration *content = entry.listContent;
 	NSNumber *disabled = _disabledEntries[entry.identifier];
