@@ -8,6 +8,7 @@ static NSString *const kLogoKey = @"ShowLogo";
 static NSString *const kSearchBarKey = @"ShowSearchBar";
 static NSString *const kSearchSettingsKey = @"SearchSettings";
 static NSString *const kTabLabelsKey = @"ShowTabLabels";
+static NSString *const kMinimizeTabBarKey = @"MinimizeTabBar";
 static NSString *const kPageButtonKey = @"PageButton";
 static NSString *const kThemeKey = @"Theme";
 static NSString *const kHiddenKey = @"HiddenEntries";
@@ -80,6 +81,14 @@ BOOL QTPShowsTabLabels(void) {
 
 void QTPSetShowsTabLabels(BOOL shows) {
 	[NSUserDefaults.standardUserDefaults setBool:shows forKey:kTabLabelsKey];
+}
+
+BOOL QTPMinimizesTabBar(void) {
+	return [NSUserDefaults.standardUserDefaults boolForKey:kMinimizeTabBarKey];
+}
+
+void QTPSetMinimizesTabBar(BOOL minimizes) {
+	[NSUserDefaults.standardUserDefaults setBool:minimizes forKey:kMinimizeTabBarKey];
 }
 
 QTPPageButton QTPChosenPageButton(void) {

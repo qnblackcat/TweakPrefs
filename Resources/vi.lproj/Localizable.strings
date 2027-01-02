@@ -38,6 +38,7 @@
 "Dark" = "Tối";
 "Show Footnote" = "Hiện chú thích cuối trang";
 "Show Tab Bar Labels" = "Hiện chữ ở thanh tab";
+"Minimize Tab Bar on Scroll" = "Thu nhỏ thanh tab khi cuộn";
 "The footnote is the small text at the end of the Home and Tools pages." = "Chú thích là dòng chữ nhỏ ở cuối Trang chủ và trang Công cụ.";
 "Group by Letter" = "Nhóm theo chữ cái";
 "Show Letter Index" = "Hiện cột chữ cái";

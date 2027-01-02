@@ -25,10 +25,16 @@ typedef NS_ENUM(NSInteger, Section) {
 };
 
 // The switches of SectionPages. The one below the search bar is only there while there is a search bar.
-typedef NS_ENUM(NSInteger, PageRow) { PageRowLogo, PageRowSearchBar, PageRowSearchSettings, PageRowFootnote, PageRowTabLabels };
+typedef NS_ENUM(NSInteger, PageRow) { PageRowLogo, PageRowSearchBar, PageRowSearchSettings, PageRowFootnote, PageRowTabLabels, PageRowMinimizeTabBar };
 
 static PageRow PageRowAt(NSInteger row) {
 	return !QTPShowsSearchBar() && row >= PageRowSearchSettings ? row + 1 : row;
+}
+
+// Only iPhones from iOS 26 on can shrink the tab bar.
+static BOOL CanMinimizeTabBar(void) {
+	if (@available(iOS 26, *)) return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
+	return NO;
 }
 
 static NSString *ThemeTitle(UIUserInterfaceStyle style) {
@@ -78,7 +84,7 @@ static NSString *PageButtonTitle(QTPPageButton button) {
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
 	if (section != SectionPages) return 1;
-	return QTPShowsSearchBar() ? 5 : 4;
+	return (QTPShowsSearchBar() ? 5 : 4) + CanMinimizeTabBar();
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
@@ -192,11 +198,16 @@ static NSString *PageButtonTitle(QTPPageButton button) {
 		symbol = @"text.aligncenter";
 		toggle.on = QTPShowsFootnote();
 		action = @selector(showsFootnoteChanged:);
-	} else {
+	} else if (row == PageRowTabLabels) {
 		content.text = QTPText(@"Show Tab Bar Labels");
 		symbol = @"dock.rectangle";
 		toggle.on = QTPShowsTabLabels();
 		action = @selector(showsTabLabelsChanged:);
+	} else {
+		content.text = QTPText(@"Minimize Tab Bar on Scroll");
+		symbol = @"arrow.down.right.and.arrow.up.left";
+		toggle.on = QTPMinimizesTabBar();
+		action = @selector(minimizesTabBarChanged:);
 	}
 	QTPSetSymbol(content, symbol);
 	[toggle addTarget:self action:action forControlEvents:UIControlEventValueChanged];
@@ -237,6 +248,11 @@ static NSString *PageButtonTitle(QTPPageButton button) {
 - (void)showsTabLabelsChanged:(UISwitch *)toggle {
 	QTPSetShowsTabLabels(toggle.on);
 	[(QTPTabBarController *)self.tabBarController updateLabels];
+}
+
+- (void)minimizesTabBarChanged:(UISwitch *)toggle {
+	QTPSetMinimizesTabBar(toggle.on);
+	[(QTPTabBarController *)self.tabBarController updateMinimizing];
 }
 
 - (void)inSpotlightChanged:(UISwitch *)toggle {

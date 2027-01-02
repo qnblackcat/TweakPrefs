@@ -7,4 +7,7 @@
 // To be called when QTPShowsTabLabels has changed.
 - (void)updateLabels;
 
+// To be called when QTPMinimizesTabBar has changed.
+- (void)updateMinimizing;
+
 @end

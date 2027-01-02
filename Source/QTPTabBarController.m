@@ -17,6 +17,18 @@ static const CGFloat kPadding = 5; // between the capsule and the marker of the 
 	if (!_titles) [self updateLabels];
 }
 
+- (void)viewDidLoad {
+	[super viewDidLoad];
+	[self updateMinimizing];
+}
+
+// The bar shrinks to the selected tab while a page is scrolled down.
+- (void)updateMinimizing {
+	if (@available(iOS 26, *)) {
+		self.tabBarMinimizeBehavior = QTPMinimizesTabBar() ? UITabBarMinimizeBehaviorOnScrollDown : UITabBarMinimizeBehaviorNever;
+	}
+}
+
 - (void)updateLabels {
 	NSArray<UITabBarItem *> *items = [self.viewControllers valueForKey:@"tabBarItem"];
 	if (!_titles) _titles = [items valueForKey:@"title"];
